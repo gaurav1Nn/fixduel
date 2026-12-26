@@ -11,3 +11,17 @@ playwright-report/
 
 .proof-browser-tests/
 tools/flyctl
+
+# Private local configuration, editor sessions and generated deliveries
+.claude/
+.codex/
+.agents/
+.aws/
+validation/
+repository-adapter-delivery/
+.proof-*/
+.superpowers/
+*.tar
+*.tar.gz
+*.tgz
+*.log
