@@ -13,10 +13,39 @@ export function validatePatch(files: PatchFile[], allowed: string[]): PatchFile[
   }
   return files;
 }
-export function assertPublishable(candidate: {status: string; patchHash?: string; evaluatedPatchHash?: string}, approvedHash: string) {
+export function assertPublishable(
+  candidate: {status: string; patchHash?: string; evaluatedPatchHash?: string},
+  approvedHash: string,
+  destination?: { approvedRepo?: string; currentRepo?: string; approvedBase?: string; currentBase?: string }
+) {
   if (candidate.status !== 'passed') throw new Error('Only a passed candidate may be published.');
   if (!candidate.patchHash || candidate.patchHash !== candidate.evaluatedPatchHash) throw new Error('This patch has not been evaluated.');
   if (approvedHash !== candidate.patchHash) throw new Error('The patch changed since approval. Review it again.');
+  if (destination) {
+    if (destination.approvedRepo && destination.currentRepo && destination.approvedRepo !== destination.currentRepo) {
+      throw new Error('The destination repository changed after approval. Review it again.');
+    }
+    if (destination.approvedBase && destination.currentBase && destination.approvedBase !== destination.currentBase) {
+      throw new Error('The destination branch changed after approval. Review it again.');
+    }
+  }
 }
 export function safeEqual(a: string, b: string) { const x=Buffer.from(a), y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); }
-export function publicError(e: unknown) { return (e instanceof Error ? e.message : 'Unexpected execution failure').replace(/(?:sk-|fm2_|FlyV1\s+)[A-Za-z0-9_\-.:]+/g,'[redacted]').slice(0,1800); }
+const SECRET_PATTERNS: Array<[RegExp, string]> = [
+  [/\bBearer\s+[A-Za-z0-9._\-+/=]+/gi, 'Bearer [redacted]'],
+  [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{10,}\b/g, '[redacted]'],
+  [/\bgithub_pat_[A-Za-z0-9_]{10,}\b/g, '[redacted]'],
+  [/\b(?:sk-[A-Za-z0-9_\-.:]+|fm2_[A-Za-z0-9_\-.:]+|FlyV1\s+[A-Za-z0-9_\-.:]+)/g, '[redacted]'],
+  [/\b(proof_owner=)[^;\s]+/gi, '$1[redacted]'],
+];
+export function redactSecrets(value: string): string {
+  let out = value;
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+export function publicError(e: unknown) {
+  const raw = e instanceof Error ? e.message : 'Unexpected execution failure';
+  return redactSecrets(raw).slice(0, 1800);
+}

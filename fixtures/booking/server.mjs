@@ -6,7 +6,7 @@ const server = createServer(async (req,res) => {
   res.setHeader('Cache-Control','no-store');
   const json=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
   try {
-    if(req.method==='GET'&&req.url==='/') {res.writeHead(200,{'Content-Type':'text/html'});return res.end(html);}
+    if(req.method==='GET'&&req.url==='/') {res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
     if(req.method==='GET'&&req.url==='/health')return json(200,{ok:true});
     if(req.method==='GET'&&req.url==='/api/state')return json(200,service.state());
     if(req.method!=='POST')return json(404,{error:'Not found'});

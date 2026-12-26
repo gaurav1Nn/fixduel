@@ -4,23 +4,406 @@ import { chromium } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { digest } from './policy';
 import type { Check, Evaluation } from './types';
-export const SUITE_VERSION='booking-business-v1';
-export const SUITE_HASH=digest(SUITE_VERSION+'capacity1;race5;idempotency;cross-owner;cancel-once;consistent-state');
-interface ResponseData {status:number;body:any;start:number;end:number}
-export async function evaluate(url:string, token:string, directory?:string, signal?:AbortSignal):Promise<Evaluation> {
-  const start=Date.now();const checks:Check[]=[];
-  const request=async(path:string,body?:unknown):Promise<ResponseData>=>{if(signal?.aborted)throw new Error('Run cancelled.');const start=Date.now();const r=await fetch(url+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-evaluation-token':token},body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([AbortSignal.timeout(10_000),...(signal?[signal]:[])])});return {status:r.status,body:await r.json(),start,end:Date.now()};};
-  const reset=()=>request('/api/reset',{});
-  const check=async(id:string,name:string,fn:()=>Promise<string>)=>{const t=Date.now();try{checks.push({id,name,passed:true,detail:await fn(),durationMs:Date.now()-t});}catch(e){if(signal?.aborted)throw e;checks.push({id,name,passed:false,detail:e instanceof Error?e.message:String(e),durationMs:Date.now()-t});}};
-  const expect=(condition:boolean,message:string)=>{if(!condition)throw new Error(message);};
-  await check('reservation','Reserve the final seat',async()=>{await reset();const a=await request('/api/book',{user:'alice',key:randomUUID()});const s=(await request('/api/state')).body;expect(a.status===201&&s.active===1&&s.available===0,`Expected one successful reservation, received status ${a.status} and ${s.active} active bookings.`);return 'One reservation created. Capacity is zero.';});
-  await check('race','Prevent concurrent overselling',async()=>{let overlaps=0;for(let trial=0;trial<5;trial++){await reset();const [a,b]=await Promise.all([request('/api/book',{user:'alice',key:randomUUID()}),request('/api/book',{user:'bob',key:randomUUID()})]);if(Math.max(a.start,b.start)<=Math.min(a.end,b.end))overlaps++;const s=(await request('/api/state')).body;const successes=[a,b].filter(x=>x.status===201).length;expect(successes===1&&[a,b].some(x=>x.status===409)&&s.active===1&&s.available===0,`Trial ${trial+1}/5 oversold. Responses ${a.status}/${b.status}; ${s.active} active bookings, ${s.available} seats remaining.`);}expect(overlaps===5,`Only ${overlaps}/5 request intervals overlapped. Race evidence is inconclusive.`);return '5/5 overlapping request trials preserved one active booking. This does not prove all interleavings.';});
-  await check('idempotency','Replay a request without duplicate bookings',async()=>{await reset();const key=randomUUID();const responses=await Promise.all([request('/api/book',{user:'alice',key}),request('/api/book',{user:'alice',key})]);const s=(await request('/api/state')).body;expect(responses.every(r=>r.status===200||r.status===201)&&s.active===1,`Expected one booking after replay; observed ${s.active}.`);return 'Repeated request has one effect.';});
-  await check('identity','Reject a reused key from a different user',async()=>{await reset();const key=randomUUID();await request('/api/book',{user:'alice',key});const b=await request('/api/book',{user:'bob',key});expect(b.status===409,`A different user reused the request key. Expected 409, received ${b.status}.`);return 'Request key is bound to its original owner.';});
-  await check('ownership','Keep cancellations scoped to their owner',async()=>{await reset();const a=await request('/api/book',{user:'alice',key:randomUUID()});const b=await request('/api/cancel',{user:'bob',id:a.body.booking.id});const s=(await request('/api/state')).body;expect(b.status===403&&s.active===1,`Expected cancellation rejection; received ${b.status}, active=${s.active}.`);return 'Bob cannot cancel Alice’s booking.';});
-  await check('cancellation','Restore a cancelled seat exactly once',async()=>{await reset();const a=await request('/api/book',{user:'alice',key:randomUUID()});await Promise.all([request('/api/cancel',{user:'alice',id:a.body.booking.id}),request('/api/cancel',{user:'alice',id:a.body.booking.id})]);const empty=(await request('/api/state')).body;expect(empty.available===1&&empty.active===0,'Repeated cancellation corrupted capacity.');const b=await request('/api/book',{user:'bob',key:randomUUID()});const s=(await request('/api/state')).body;expect(b.status===201&&s.active===1&&s.available===0,'The released seat was not available to another user.');return 'Cancellation is idempotent and the released seat can be booked.';});
-  await check('consistency','Preserve state across fresh requests',async()=>{const a=(await request('/api/state')).body;const b=(await request('/api/state')).body;expect(JSON.stringify(a)===JSON.stringify(b)&&a.active>=0&&a.active<=1&&a.available===1-a.active,'Booking state is inconsistent.');return 'Fresh reads agree with the persisted reservation count.';});
-  const result:Evaluation={checks,passed:checks.every(c=>c.passed),startedAt:new Date(start).toISOString(),durationMs:Date.now()-start,suiteHash:SUITE_HASH,trials:5};
-  if(directory){await mkdir(directory,{recursive:true});let browser;try{browser=await chromium.launch({headless:true,chromiumSandbox:process.platform==='linux'});const ctx=await browser.newContext({viewport:{width:1100,height:800}});await ctx.tracing.start({screenshots:true,snapshots:true,sources:false});const page=await ctx.newPage();await page.goto(url,{waitUntil:'networkidle'});await page.screenshot({path:join(directory,'screenshot.png'),fullPage:true});await ctx.tracing.stop({path:join(directory,'trace.zip')});result.screenshot='screenshot.png';result.trace='trace.zip';await ctx.close();}catch(e){result.infrastructureError=`Browser evidence unavailable: ${e instanceof Error?e.message:'browser failure'}`;result.passed=false;}finally{await browser?.close();}}
-  result.durationMs=Date.now()-start;return result;
+
+export const SUITE_VERSION = 'booking-business-v2';
+export const RACE_TRIALS = 5;
+
+interface ResponseData { status: number; body: any; start: number; end: number }
+interface RequestContext {
+  request: (path: string, body?: unknown) => Promise<ResponseData>;
+  reset: () => Promise<ResponseData>;
+  expect: (condition: boolean, message: string) => void;
+  assertConsistentState: () => Promise<void>;
+  dispatchRace: <T>(first: () => Promise<T>, second: () => Promise<T>) => Promise<[T, T]>;
+}
+
+export class InfrastructureError extends Error {
+  constructor(message: string, public isTimeout = false) {
+    super(message);
+    this.name = 'InfrastructureError';
+  }
+}
+
+export class InconclusiveError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InconclusiveError';
+  }
+}
+
+export interface GoldenCheck {
+  id: string;
+  name: string;
+  run: (ctx: RequestContext) => Promise<string>;
+}
+
+export const GOLDEN_CHECKS: GoldenCheck[] = [
+  {
+    id: 'reservation',
+    name: 'Reserve the final seat',
+    async run({ request, reset, expect }) {
+      await reset();
+      const a = await request('/api/book', { user: 'alice', key: randomUUID() });
+      const s = (await request('/api/state')).body;
+      expect(a.status === 201 && s.active === 1 && s.available === 0, `Expected one successful reservation, received status ${a.status} and ${s.active} active bookings.`);
+      return 'One reservation created. Capacity is zero.';
+    },
+  },
+  {
+    id: 'race',
+    name: 'Prevent concurrent overselling',
+    async run({ request, reset, expect, dispatchRace }) {
+      let overlaps = 0;
+      for (let trial = 0; trial < RACE_TRIALS; trial++) {
+        await reset();
+        const [a, b] = await dispatchRace(
+          () => request('/api/book', { user: 'alice', key: randomUUID() }),
+          () => request('/api/book', { user: 'bob', key: randomUUID() }),
+        );
+        if (Math.max(a.start, b.start) <= Math.min(a.end, b.end)) overlaps++;
+        const s = (await request('/api/state')).body;
+        const successes = [a, b].filter(x => x.status === 201).length;
+        expect(
+          successes === 1 && [a, b].some(x => x.status === 409) && s.active === 1 && s.available === 0,
+          `Trial ${trial + 1}/${RACE_TRIALS} oversold or rejected incorrectly. Responses ${a.status}/${b.status}; ${s.active} active bookings, ${s.available} seats remaining.`
+        );
+      }
+      if (overlaps < RACE_TRIALS) {
+        throw new InconclusiveError(`Only ${overlaps}/${RACE_TRIALS} request intervals overlapped. Race evidence is inconclusive.`);
+      }
+      return `${RACE_TRIALS}/${RACE_TRIALS} overlapping request trials preserved one active booking. This does not prove all interleavings.`;
+    },
+  },
+  {
+    id: 'idempotency',
+    name: 'Replay a request without duplicate bookings',
+    async run({ request, reset, expect }) {
+      await reset();
+      const key = randomUUID();
+      const responses = await Promise.all([
+        request('/api/book', { user: 'alice', key }),
+        request('/api/book', { user: 'alice', key }),
+      ]);
+      const s = (await request('/api/state')).body;
+      expect(responses.every(r => r.status === 200 || r.status === 201) && s.active === 1, `Expected one booking after concurrent replay; observed ${s.active}.`);
+      const firstId = responses[0].body?.booking?.id;
+      const sequential = await request('/api/book', { user: 'alice', key });
+      const sAfter = (await request('/api/state')).body;
+      expect(
+        (sequential.status === 200 || sequential.status === 201) &&
+        sequential.body?.booking?.id === firstId &&
+        sAfter.active === 1 &&
+        sAfter.available === 0,
+        `Sequential idempotent replay must return the original booking ID ${firstId}; received status ${sequential.status} and ID ${sequential.body?.booking?.id}.`
+      );
+      return 'Concurrent and sequential replays return the same single booking.';
+    },
+  },
+  {
+    id: 'identity',
+    name: 'Reject a reused key from a different user',
+    async run({ request, reset, expect }) {
+      await reset();
+      const key = randomUUID();
+      await request('/api/book', { user: 'alice', key });
+      const b = await request('/api/book', { user: 'bob', key });
+      expect(b.status === 409, `A different user reused the request key. Expected 409, received ${b.status}.`);
+      return 'Request key is bound to its original owner.';
+    },
+  },
+  {
+    id: 'ownership',
+    name: 'Keep cancellations scoped to their owner',
+    async run({ request, reset, expect }) {
+      await reset();
+      const a = await request('/api/book', { user: 'alice', key: randomUUID() });
+      const b = await request('/api/cancel', { user: 'bob', id: a.body.booking.id });
+      const s = (await request('/api/state')).body;
+      expect(b.status === 403 && s.active === 1, `Expected cancellation rejection; received ${b.status}, active=${s.active}.`);
+      return 'Bob cannot cancel Alice’s booking.';
+    },
+  },
+  {
+    id: 'cancellation',
+    name: 'Restore a cancelled seat exactly once',
+    async run({ request, reset, expect }) {
+      await reset();
+      const a = await request('/api/book', { user: 'alice', key: randomUUID() });
+      await Promise.all([
+        request('/api/cancel', { user: 'alice', id: a.body.booking.id }),
+        request('/api/cancel', { user: 'alice', id: a.body.booking.id }),
+      ]);
+      const empty = (await request('/api/state')).body;
+      expect(empty.available === 1 && empty.active === 0, 'Repeated cancellation corrupted capacity.');
+      const b = await request('/api/book', { user: 'bob', key: randomUUID() });
+      const s = (await request('/api/state')).body;
+      expect(b.status === 201 && s.active === 1 && s.available === 0, 'The released seat was not available to another user.');
+      return 'Cancellation is idempotent and the released seat can be booked.';
+    },
+  },
+  {
+    id: 'cancel-replay',
+    name: 'Preserve capacity when replaying a cancelled key',
+    async run({ request, reset, expect }) {
+      await reset();
+      const key = randomUUID();
+      const a = await request('/api/book', { user: 'alice', key });
+      expect(a.status === 201 && Boolean(a.body?.booking?.id), `Expected initial booking to succeed, received ${a.status}.`);
+      const cancelled = await request('/api/cancel', { user: 'alice', id: a.body.booking.id });
+      expect(cancelled.status === 200, `Expected cancellation to succeed, received ${cancelled.status}.`);
+      const replay = await request('/api/book', { user: 'alice', key });
+      const s = (await request('/api/state')).body;
+      expect(
+        s.active === 0 && s.available === 1 && (replay.status === 200 ? replay.body?.booking?.id === a.body.booking.id : replay.status >= 400),
+        `Replaying a cancelled request key corrupted state or created a new active booking. Status ${replay.status}, active=${s.active}, available=${s.available}.`
+      );
+      return 'Replaying a cancelled key never resurrects or duplicates an active booking.';
+    },
+  },
+  {
+    id: 'consistency',
+    name: 'Preserve state across fresh requests',
+    async run({ request, expect }) {
+      const a = (await request('/api/state')).body;
+      const b = (await request('/api/state')).body;
+      expect(JSON.stringify(a) === JSON.stringify(b) && a.active >= 0 && a.active <= a.capacity && a.available === a.capacity - a.active, 'Booking state is inconsistent.');
+      return 'Fresh reads agree with the persisted reservation count.';
+    },
+  },
+];
+
+export const INVARIANT_SPEC = 'capacity-active-available-match-rows-v1';
+export const UI_PERSISTENCE_SPEC = 'reserve-button-visible-available-zero-after-reload-v1';
+
+export function computeSuiteHash(
+  checks: GoldenCheck[] = GOLDEN_CHECKS,
+  trials = RACE_TRIALS,
+  extras: { invariantSpec?: string; uiSpec?: string } = {}
+): string {
+  return digest(JSON.stringify({
+    version: SUITE_VERSION,
+    trials,
+    invariantSpec: extras.invariantSpec ?? INVARIANT_SPEC,
+    uiSpec: extras.uiSpec ?? UI_PERSISTENCE_SPEC,
+    checks: checks.map(c => ({ id: c.id, name: c.name, body: c.run.toString() })),
+  }));
+}
+
+export const SUITE_HASH = computeSuiteHash();
+
+export interface EvaluateOptions {
+  requestTimeoutMs?: number;
+  checks?: GoldenCheck[];
+  launchBrowser?: () => Promise<import('@playwright/test').Browser>;
+  dispatchRace?: <T>(first: () => Promise<T>, second: () => Promise<T>) => Promise<[T, T]>;
+  fetchImpl?: typeof fetch;
+}
+
+function isTimeoutError(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false;
+  const err = e as { name?: string; code?: string; message?: string };
+  return err.name === 'TimeoutError' || err.code === 'UND_ERR_HEADERS_TIMEOUT' || err.code === 'UND_ERR_BODY_TIMEOUT' || /timed? out/i.test(err.message || '');
+}
+
+function isTransportError(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false;
+  const err = e as { name?: string; code?: string; message?: string; cause?: { code?: string; message?: string } };
+  const code = err.code || err.cause?.code || '';
+  if (['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH', 'EAI_AGAIN', 'EPIPE'].includes(code)) {
+    return true;
+  }
+  return /fetch failed|Failed to fetch|ECONNREFUSED|ENOTFOUND|socket hang up/i.test(err.message || '');
+}
+
+export async function evaluate(
+  url: string,
+  token: string,
+  directory?: string,
+  signal?: AbortSignal,
+  options: EvaluateOptions = {}
+): Promise<Evaluation> {
+  const start = Date.now();
+  const checks: Check[] = [];
+  const activeChecks = options.checks ?? GOLDEN_CHECKS;
+  const suiteHash = options.checks ? computeSuiteHash(activeChecks) : SUITE_HASH;
+  const requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
+  const dispatchRace = options.dispatchRace ?? (<T>(first: () => Promise<T>, second: () => Promise<T>) => Promise.all([first(), second()]));
+  const fetchFn = options.fetchImpl ?? fetch;
+
+  const request = async (path: string, body?: unknown): Promise<ResponseData> => {
+    if (signal?.aborted) throw new Error('Run cancelled.');
+    const reqStart = Date.now();
+    try {
+      const r = await fetchFn(url + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { 'Content-Type': 'application/json', 'x-evaluation-token': token },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.any([AbortSignal.timeout(requestTimeoutMs), ...(signal ? [signal] : [])]),
+      });
+      const text = await r.text();
+      let parsed: any;
+      try {
+        parsed = text ? JSON.parse(text) : {};
+      } catch {
+        throw new InfrastructureError(`Application returned non-JSON response (HTTP ${r.status}) for ${path}.`);
+      }
+      return { status: r.status, body: parsed, start: reqStart, end: Date.now() };
+    } catch (e) {
+      if (signal?.aborted) throw new Error('Run cancelled.');
+      if (e instanceof InfrastructureError) throw e;
+      if (isTimeoutError(e)) {
+        throw new InfrastructureError(`Request to ${path} timed out after ${requestTimeoutMs}ms.`, true);
+      }
+      if (isTransportError(e)) {
+        throw new InfrastructureError(`Application unreachable at ${path}: ${e instanceof Error ? e.message : String(e)}`, false);
+      }
+      throw e;
+    }
+  };
+
+  const reset = async () => {
+    const r = await request('/api/reset', {});
+    if (r.status !== 200) {
+      throw new InfrastructureError(`Fixture reset failed with HTTP ${r.status}.`);
+    }
+    return r;
+  };
+
+  const expect = (condition: boolean, message: string) => {
+    if (!condition) throw new Error(message);
+  };
+
+  const assertConsistentState = async () => {
+    const s = (await request('/api/state')).body;
+    const activeCount = Array.isArray(s.bookings) ? s.bookings.filter((b: any) => b.active === 1).length : s.active;
+    expect(
+      typeof s.capacity === 'number' &&
+      typeof s.active === 'number' &&
+      typeof s.available === 'number' &&
+      s.active === activeCount &&
+      s.available === s.capacity - s.active,
+      `State invariant broken after check: capacity=${s.capacity}, active=${s.active}, available=${s.available}, activeRows=${activeCount}.`
+    );
+  };
+
+  let infrastructureError: string | undefined;
+  let timedOut = false;
+  let inconclusive = false;
+
+  for (const golden of activeChecks) {
+    const t = Date.now();
+    try {
+      const detail = await golden.run({ request, reset, expect, assertConsistentState, dispatchRace });
+      await assertConsistentState();
+      checks.push({ id: golden.id, name: golden.name, passed: true, detail, durationMs: Date.now() - t });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      if (e instanceof InfrastructureError) {
+        infrastructureError = e.message;
+        timedOut = timedOut || e.isTimeout;
+        checks.push({
+          id: golden.id,
+          name: golden.name,
+          passed: false,
+          detail: e.message,
+          durationMs: Date.now() - t,
+          timeout: e.isTimeout || undefined,
+          infrastructureError: true,
+        });
+        break;
+      }
+      if (e instanceof InconclusiveError) {
+        inconclusive = true;
+        checks.push({
+          id: golden.id,
+          name: golden.name,
+          passed: false,
+          detail: e.message,
+          durationMs: Date.now() - t,
+          inconclusive: true,
+        });
+        continue;
+      }
+      checks.push({
+        id: golden.id,
+        name: golden.name,
+        passed: false,
+        detail: e instanceof Error ? e.message : String(e),
+        durationMs: Date.now() - t,
+      });
+    }
+  }
+
+  const result: Evaluation = {
+    checks,
+    passed: !infrastructureError && !inconclusive && checks.length === activeChecks.length && checks.every(c => c.passed),
+    startedAt: new Date(start).toISOString(),
+    durationMs: Date.now() - start,
+    suiteHash,
+    trials: RACE_TRIALS,
+    ...(infrastructureError ? { infrastructureError } : {}),
+    ...(timedOut ? { timeout: true } : {}),
+    ...(inconclusive ? { inconclusive: true } : {}),
+  };
+
+  if (directory && !infrastructureError) {
+    await mkdir(directory, { recursive: true });
+    let browser;
+    let ctx;
+    let page;
+    const browserStart = Date.now();
+    try {
+      await reset();
+      const launcher = options.launchBrowser ?? (() => chromium.launch({ headless: true, chromiumSandbox: process.platform === 'linux' }));
+      browser = await launcher();
+      ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+      await ctx.tracing.start({ screenshots: true, snapshots: true, sources: false });
+      page = await ctx.newPage();
+      await page.goto(url, { waitUntil: 'networkidle' });
+      await page.locator('#reserve').click();
+      await page.locator('#bookings li').first().waitFor({ state: 'visible', timeout: 5000 });
+      const beforeReload = (await page.locator('#available').textContent())?.trim();
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('#bookings li').first().waitFor({ state: 'visible', timeout: 5000 });
+      const afterReload = (await page.locator('#available').textContent())?.trim();
+      expect(beforeReload === '0' && afterReload === '0', `UI persistence failed after reload (before=${beforeReload}, after=${afterReload}).`);
+      checks.push({
+        id: 'ui-persistence',
+        name: 'Persist a booking made in the browser across refresh',
+        passed: true,
+        detail: 'Clicking Reserve updates the seat count to 0 and survives a full page refresh.',
+        durationMs: Date.now() - browserStart,
+      });
+    } catch (e) {
+      result.infrastructureError = `Browser evidence unavailable: ${e instanceof Error ? e.message : 'browser failure'}`;
+      result.passed = false;
+      checks.push({
+        id: 'ui-persistence',
+        name: 'Persist a booking made in the browser across refresh',
+        passed: false,
+        detail: result.infrastructureError,
+        durationMs: Date.now() - browserStart,
+        infrastructureError: true,
+      });
+    } finally {
+      // Always attempt to save screenshot and trace even if the UI assertion failed.
+      if (page) {
+        try {
+          await page.screenshot({ path: join(directory, 'screenshot.png'), fullPage: true });
+          result.screenshot = 'screenshot.png';
+        } catch {}
+      }
+      if (ctx) {
+        try {
+          await ctx.tracing.stop({ path: join(directory, 'trace.zip') });
+          result.trace = 'trace.zip';
+        } catch {}
+        try { await ctx.close(); } catch {}
+      }
+      await browser?.close();
+    }
+  }
+
+  result.durationMs = Date.now() - start;
+  return result;
 }

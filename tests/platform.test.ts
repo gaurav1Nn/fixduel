@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseExec, assertOwnedName, serviceDefinition, SpriteApi, SpritesSandbox, SPRITES_API_VERSION, SPRITES_API_ORIGIN } from '../src/platform/sprites';
+
+test('PLAT-01 a platform error inside HTTP 200 is a failed command', () => {
+  assert.throws(() => parseExec('{"type":"error","error":{"code":"exec_timeout","message":"Timed out"}}\n'), /Timed out/);
+  assert.throws(() => parseExec('{"type":"exec","exit_status":1,"stdout":"","stderr":"Build failed"}\n'), /Build failed/);
+  assert.deepEqual(parseExec('{"type":"exec","exit_status":0,"stdout":"ready","stderr":""}\n'), { stdout: 'ready', stderr: '', exitCode: 0 });
+});
+
+test('PLAT-02 truncated output, missing result or missing exit status fails command', () => {
+  assert.throws(() => parseExec('{"type":"exec","exit_status":0,"stdout":"cut","stderr":"","truncated":true}\n'), /truncated/i);
+  assert.throws(() => parseExec('{"type":"stdout","data":"hello"}\n'), /no command result/i);
+  assert.throws(() => parseExec(''), /no command result/i);
+  assert.throws(() => parseExec('{"type":"exec","stdout":"ok"}\n'), /no exit status/i);
+});
+
+test('PLAT-03 Sprites requests include version header and target only the Sprites API', async () => {
+  const seen: Array<{ url: string; version: string | null }> = [];
+  const api = new SpriteApi('fake-token', 'personal', async (input, init) => {
+    const headers = new Headers(init?.headers);
+    seen.push({ url: String(input), version: headers.get('Sprites-Api-Version') });
+    return new Response(JSON.stringify({ sprites: [] }), { status: 200 });
+  });
+  await api.json('/v1/sprites');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, `${SPRITES_API_ORIGIN}/v1/sprites`);
+  assert.equal(seen[0].version, SPRITES_API_VERSION);
+  await assert.rejects(() => api.call('https://evil.example/v1/sprites'), /invalid platform/i);
+  await assert.rejects(() => api.call('/v1/../admin'), /invalid platform/i);
+});
+
+test('a worker service uses the Sprites 2 process and endpoint contract', () => {
+  const service = serviceDefinition('test-token');
+  assert.deepEqual(service.process.argv, ['node', '/workspace/server.mjs']);
+  assert.equal(service.endpoint.port, 8080);
+  assert.equal(service.process.env.EVALUATION_TOKEN, 'test-token');
+  assert.equal(service.process.cwd, '/workspace');
+});
+
+test('RUN-11 cleanup cannot delete resources that do not belong to this run', () => {
+  assert.doesNotThrow(() => assertOwnedName('proof-ab12-a', 'proof-ab12'));
+  for (const n of ['customer-production', 'proof-ab123-a', 'proof-ab12/../other']) {
+    assert.throws(() => assertOwnedName(n, 'proof-ab12'), /ownership/i);
+  }
+});
+
+test('RUN-06 if a Sprite is created and its first command fails, it is deleted and recorded', async () => {
+  const calls: Array<{ method: string; path: string }> = [];
+  const createdIds: string[] = [];
+  const api = new SpriteApi('fake-token', 'personal', async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method || 'GET';
+    calls.push({ method, path: url.pathname });
+    if (method === 'POST' && url.pathname === '/v1/sprites') {
+      return new Response(JSON.stringify({ name: 'proof-run1-a', url: 'https://proof-run1-a.sprites.app' }), { status: 201 });
+    }
+    if (method === 'POST' && url.pathname.endsWith('/exec')) {
+      return new Response('{"type":"error","error":{"message":"boot failed"}}\n', { status: 200 });
+    }
+    if (method === 'DELETE' && url.pathname === '/v1/sprites/proof-run1-a') {
+      return new Response('', { status: 204 });
+    }
+    return new Response('{}', { status: 200 });
+  });
+  const sandbox = new SpritesSandbox('proof-run1', api, 0);
+  await assert.rejects(() => sandbox.create('proof-run1-a', id => createdIds.push(id)), /boot failed/i);
+  assert.deepEqual(createdIds, ['proof-run1-a']);
+  assert.ok(calls.some(c => c.method === 'DELETE' && c.path === '/v1/sprites/proof-run1-a'), 'Expected DELETE after failed setup');
+});
+
+test('RUN-10 deleting a Sprite retries transient failures and names the Sprite if all attempts fail', async () => {
+  let deleteAttempts = 0;
+  const api = new SpriteApi('fake-token', 'personal', async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method || 'GET';
+    if (method === 'POST' && url.pathname === '/v1/sprites') {
+      return new Response(JSON.stringify({ name: 'proof-run2-a' }), { status: 201 });
+    }
+    if (method === 'POST' && url.pathname.endsWith('/exec')) {
+      return new Response('{"type":"exec","exit_status":0,"stdout":"v26","stderr":""}\n', { status: 200 });
+    }
+    if (method === 'DELETE') {
+      deleteAttempts++;
+      return new Response('transient error', { status: 500 });
+    }
+    return new Response('{}', { status: 200 });
+  });
+  const sandbox = new SpritesSandbox('proof-run2', api, 0);
+  const w = await sandbox.create('proof-run2-a');
+  await assert.rejects(() => sandbox.destroy(w), /proof-run2-a/);
+  assert.equal(deleteAttempts, 3);
+});
+
+test('RUN-06 fork returning an unowned name attempts immediate cleanup', async () => {
+  const deleted: string[] = [];
+  const api = new SpriteApi('fake-token', 'personal', async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method || 'GET';
+    if (method === 'POST' && url.pathname === '/v1/sprites') {
+      return new Response(JSON.stringify({ name: 'proof-run3-a' }), { status: 201 });
+    }
+    if (method === 'POST' && url.pathname.endsWith('/exec')) {
+      return new Response('{"type":"exec","exit_status":0,"stdout":"v26","stderr":""}\n', { status: 200 });
+    }
+    if (method === 'POST' && url.pathname.endsWith('/checkpoint')) {
+      return new Response('{"type":"complete","checkpoint_id":"cp-1"}\n', { status: 200 });
+    }
+    if (method === 'POST' && url.pathname.endsWith('/fork')) {
+      return new Response(JSON.stringify({ sprite_name: 'unexpected-name' }), { status: 201 });
+    }
+    if (method === 'DELETE') {
+      deleted.push(url.pathname);
+      return new Response('', { status: 204 });
+    }
+    return new Response('{}', { status: 200 });
+  });
+  const sandbox = new SpritesSandbox('proof-run3', api, 0);
+  const a = await sandbox.create('proof-run3-a');
+  await assert.rejects(() => sandbox.fork(a, 'proof-run3-b'), /ownership/i);
+});

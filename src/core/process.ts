@@ -1,0 +1,45 @@
+import { spawn } from 'node:child_process';
+
+const SAFE_ENV_KEYS = [
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'LANG',
+  'LC_ALL',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'CODEX_HOME',
+  'XDG_CONFIG_HOME',
+  'XDG_CACHE_HOME',
+  'XDG_DATA_HOME',
+  'NODE_ENV',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'NO_PROXY',
+  'SSL_CERT_FILE',
+];
+
+export function buildSafeEnv(extra: Record<string, string> = {}, source: Record<string, string | undefined> = process.env): NodeJS.ProcessEnv {
+  const env: Record<string, string | undefined> = {};
+  for (const key of SAFE_ENV_KEYS) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  return { ...env, ...extra } as NodeJS.ProcessEnv;
+}
+
+export async function command(binary:string,args:string[],options:{cwd?:string;input?:string;timeout?:number;signal?:AbortSignal;env?:NodeJS.ProcessEnv}={}) {
+  return new Promise<{stdout:string;stderr:string;code:number}>((resolve,reject)=>{
+    const p=spawn(binary,args,{cwd:options.cwd,env:options.env??process.env,stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});let stdout='',stderr='',done=false;
+    const sendSignal=(sig:NodeJS.Signals)=>{try{if(p.pid)process.kill(process.platform==='win32'?p.pid:-p.pid,sig);}catch{try{p.kill(sig);}catch{}}};
+    const kill=()=>{sendSignal('SIGTERM');const force=setTimeout(()=>sendSignal('SIGKILL'),2000);force.unref?.();};
+    const timer=setTimeout(()=>{kill();finish(new Error('Command exceeded its time budget.'));},options.timeout??60_000);
+    const abort=()=>{kill();finish(new Error('Run cancelled.'));};
+    function finish(error?:Error,code?:number){if(done)return;done=true;clearTimeout(timer);options.signal?.removeEventListener('abort',abort);if(error)reject(error);else resolve({stdout,stderr,code:code??1});}
+    p.stdout.on('data',c=>{stdout+=c;if(stdout.length>4_000_000){kill();finish(new Error('Command output exceeded its limit.'));}});
+    p.stderr.on('data',c=>{stderr=(stderr+c).slice(-20_000);});p.on('error',e=>finish(e));p.on('close',code=>finish(undefined,code??1));
+    options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)abort();p.stdin.on('error',()=>{});p.stdin.end(options.input??'');
+  });
+}
