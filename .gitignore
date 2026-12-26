@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.next-dev/
 .proof/
 .env*
 !.env.example
@@ -7,3 +8,22 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 .DS_Store
+
+.proof-browser-tests/
+tools/flyctl
+
+# Private local configuration, editor sessions and generated deliveries
+.claude/
+.codex/
+.agents/
+.aws/
+validation/
+repository-adapter-delivery/
+.proof-*/
+.superpowers/
+*.tar
+*.tar.gz
+*.tgz
+*.log
+# Also ignore dependency links in local review checkouts.
+node_modules
