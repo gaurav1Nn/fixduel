@@ -1,4 +1,6 @@
-# Personal AI release engineer
+# Fixduel — personal AI release engineer
+
+Product name: **Fixduel**, formerly **Proof**. Tagline: **May the best fix win.** Runtime namespaces remain compatible; see `docs/BRANDING.md`.
 
 Project context recorded December 26, 2026.
 

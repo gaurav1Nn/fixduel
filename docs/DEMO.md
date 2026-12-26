@@ -1,6 +1,6 @@
 # Two-minute demonstration
 
-Opening — “An AI can say it fixed a bug. Proof makes it show its work.”
+Opening — “An AI can say it fixed a bug. Fixduel makes it show its work.”
 
 0–20 seconds: Open the actual baseline evidence. Two users reserve one seat; responses are 201/201, two active bookings and negative remaining capacity.
 

@@ -1,8 +1,12 @@
-# Proof
+# Fixduel
+
+**May the best fix win.**
 
 A supervised AI release engineer: reproduce a bug, generate independent repairs, test each against unchanged acceptance checks, and require approval before publication.
 
-Proof includes a booking workbench backed by local processes or Fly.io Sprites, and a repository CLI for protected multi-file repairs. Real model calls use an authenticated Codex CLI, the OpenAI Responses API, or a configured model connector.
+Fixduel includes a booking workbench backed by local processes or Fly.io Sprites, and a repository CLI for protected multi-file repairs. Real model calls use an authenticated Codex CLI, the OpenAI Responses API, or a configured model connector.
+
+Fixduel was previously named **Proof**. Existing `PROOF_*` variables, the `.proof` data directory, `proof_owner` cookie, worker identifiers and approved fixture repository remain compatible. Historical recordings and frozen evidence retain the earlier name. See [branding and compatibility](docs/BRANDING.md).
 
 ## Start here
 
@@ -55,7 +59,7 @@ Choose a new output directory for each run. Codex mode consumes account usage. S
 
 The original booking fixture reproduced concurrency, replay and identity failures. Actual Fly create, exec, checkpoint, fork, service and cleanup operations were exercised. The approved GitHub connector rehearsal created an unmerged repair PR in a separate private fixture repository.
 
-Proof was also tested on the owner's real [currencyconverter repository](https://github.com/gaurav1Nn/currencyconverter). Its original source passed 1/8 functional checks; a genuine two-file Codex proposal passed 8/8 and then passed again in a fresh copy. A second strategy was rejected after a malformed patch and reported-usage limit. The original repository was left unchanged. [Evidence and remaining limitations](docs/evidence/currencyconverter/README.md).
+Fixduel was also tested on the owner's real [currencyconverter repository](https://github.com/gaurav1Nn/currencyconverter). Its original source passed 1/8 functional checks; a genuine two-file Codex proposal passed 8/8 and then passed again in a fresh copy. A second strategy was rejected after a malformed patch and reported-usage limit. The original repository was left unchanged. [Evidence and remaining limitations](docs/evidence/currencyconverter/README.md).
 
 The recorded booking video replays saved genuine results; it does not claim new model calls occurred during recording.
 

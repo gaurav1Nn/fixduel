@@ -1,10 +1,10 @@
-# Repository repairs in Proof
+# Repository repairs in Fixduel
 
 This slice adds a local owner-operated repository CLI while preserving the booking workbench and its GitHub fixture flow. Clean Fanatics was excluded from testing at the owner's request. All examples below create owned synthetic source repositories and make no external writes.
 
 ## Try the complete integration
 
-From the Proof project root, after `npm ci`:
+From the Fixduel project root, after `npm ci`:
 
 ```sh
 npm run demo:repository -- --mode scripted --case all --output .proof/repository-scripted
@@ -38,7 +38,7 @@ The JSON produced by the demo is a complete executable example. A profile has `v
 npm run repair:repo -- --profile /absolute/path/profile.json --report "Describe expected and observed behavior" --output /absolute/path/new-run-directory
 ```
 
-Commands use argv arrays, not interpolated shell text. The profile is trusted owner configuration, not an upload API. An install phase and networked dependencies are not automated in this slice. Supply commands that work on the snapshot; the synthetic example uses Proof's installed compiler. Repositories must currently be UTF-8 text, at most 2,000 files and within the profile's snapshot byte limit. Tracked symlinks/submodules are rejected. Only modifications to existing regular files are accepted; additions, deletions, renames, binary and mode changes are rejected.
+Commands use argv arrays, not interpolated shell text. The profile is trusted owner configuration, not an upload API. An install phase and networked dependencies are not automated in this slice. Supply commands that work on the snapshot; the synthetic example uses Fixduel's installed compiler. Repositories must currently be UTF-8 text, at most 2,000 files and within the profile's snapshot byte limit. Tracked symlinks/submodules are rejected. Only modifications to existing regular files are accepted; additions, deletions, renames, binary and mode changes are rejected.
 
 Protected globs always win over allowed globs. Tests, spec files, GitHub workflows, lockfiles, package manifests, configuration and migration directories are protected by default. Add domain-specific sensitive paths to `protectedPaths`. Environment files, common credential files and dependency directories are omitted from snapshots. Untracked files (including ignored files) and local edits never enter the pinned source. Tracked files are intentional inputs, even when an ignore pattern matches them.
 

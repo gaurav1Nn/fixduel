@@ -24,5 +24,5 @@ The owner requested small, meaningful commits and a reviewable hackathon history
 - Run the checks relevant to a code change before committing; keep valid business tests intact.
 - Preserve existing history and real commit dates. Previously uncommitted work should be identified as an import made now.
 - Keep `.env.local`, credentials, dependencies, databases and raw runtime data out of Git. Curated reviewer evidence belongs under `docs/evidence/`.
-- The private source repository is `gaurav1Nn/proof-release-engineer`; `main` is the verified integration. The separate `workspace-snapshot` branch preserves the alternate parent implementation for later reconciliation.
+- The private source repository is `gaurav1Nn/fixduel`; `main` is the verified integration. The separate `workspace-snapshot` branch preserves the alternate parent implementation for later reconciliation.
 - Push completed commits in logical increments when the owner has authorized publication. Never make the repository public or merge another implementation without the owner's instruction.
