@@ -24,3 +24,16 @@ test('GitHub setup requires explicit repository creation consent',async({page})=
  await page.getByLabel('I approve creating this private demo repository and its two baseline files.').check();await expect(page.getByRole('button',{name:'Create private fixture',exact:true})).toBeEnabled();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+test('a delayed previous run cannot replace the selected run or its evidence tab',async({page})=>{
+ const base={title:'First delayed run',report:'synthetic',fixture:'booking',status:'failed',createdAt:'2026-12-26T00:00:00Z',updatedAt:'2026-12-26T00:00:00Z',criteria:[],backend:'local',agent:'codex',resources:[],cancelRequested:false,candidates:[],baseline:{checks:[],suiteHash:'test',trials:0,passed:false,durationMs:0,startedAt:'2026-12-26T00:00:00Z'}};
+ const first={...base,id:'11111111-1111-4111-8111-111111111111'},second={...base,title:'Second selected run',id:'22222222-2222-4222-8222-222222222222'};
+ let release!:()=>void,received!:()=>void;const started=new Promise<void>(r=>received=r),waiting=new Promise<void>(r=>release=r);
+ await page.route('**/api/runs',r=>r.fulfill({json:[first,second]}));
+ await page.route(`**/api/runs/${first.id}`,async r=>{received();await waiting;await r.fulfill({json:{run:first,events:[]}}).catch(()=>{});});
+ await page.route(`**/api/runs/${second.id}`,r=>r.fulfill({json:{run:second,events:[]}}));
+ await page.goto('/');await page.getByRole('button',{name:first.title,exact:true}).click();await started;
+ await page.getByRole('button',{name:second.title,exact:true}).click();await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();
+ const oldResponse=page.waitForResponse(r=>r.url().endsWith(first.id));release();await (await oldResponse).json();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Evidence library',exact:true}).click();await page.getByRole('button',{name:new RegExp(second.title+' 0 candidate')}).click();
+ await expect(page.getByRole('heading',{name:'Independent acceptance evidence'})).toBeVisible();
+});

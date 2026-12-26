@@ -19,4 +19,4 @@ export function assertPublishable(candidate: {status: string; patchHash?: string
   if (approvedHash !== candidate.patchHash) throw new Error('The patch changed since approval. Review it again.');
 }
 export function safeEqual(a: string, b: string) { const x=Buffer.from(a), y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); }
-export function publicError(e: unknown) { return (e instanceof Error ? e.message : 'Unexpected execution failure').replace(/(?:sk-|fm2_|FlyV1\s+)[A-Za-z0-9_\-.:]+/g,'[redacted]').slice(0,1800); }
+export function publicError(e: unknown) { return (e instanceof Error ? e.message : 'Unexpected execution failure').replace(/(?:sk-|fm2_|FlyV1\s+|ghp_|github_pat_)[A-Za-z0-9_\-.:]+|Bearer\s+[^\s;,]+|proof_owner=[^\s;]+/gi,'[redacted]').slice(0,1800); }
