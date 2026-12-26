@@ -25,3 +25,5 @@ repository-adapter-delivery/
 *.tar.gz
 *.tgz
 *.log
+# Also ignore dependency links in local review checkouts.
+node_modules
