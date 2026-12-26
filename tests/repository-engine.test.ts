@@ -11,7 +11,7 @@ test('two independent multi-file repairs receive exact feedback and earn fresh-c
  const f=await fixtureRepository(),inputs:AgentInput[]=[];try{
   const p=await loadProfile(f.file),result=await runRepository(p,{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Quantities and receipts overcharge.',agent:async input=>{inputs.push(input);return proposal(input.attempt===1?onlyPrice:twoFileDiff);}});
   assert.equal(result.status,'verified');assert.equal(result.baseline?.checks.filter(c=>!c.passed).length,2);assert.equal(result.candidates.length,2);
-  for(const c of result.candidates){assert.equal(c.status,'verified');assert.equal(c.attempts.length,2);assert.equal(c.attempts[1].paths?.length,2);assert.ok(c.attempts[1].verification?.passed);assert.equal(c.evaluatedPatchHash,c.patchHash);}
+  for(const c of result.candidates){assert.equal(c.status,'verified');assert.equal(c.attempts.length,2);assert.equal(c.attempts[1].paths?.length,2);assert.ok(c.attempts[1].verification?.passed);assert.equal(c.evaluatedPatchHash,c.patchHash);assert.deepEqual(c.attempts[1].verificationChecks?.map(check=>check.name),['typecheck','unit','build']);}
   assert.ok(inputs.filter(i=>i.attempt===2).every(i=>i.feedback.includes('Expected USD 20, observed USD 21')));
   assert.ok(inputs.filter(i=>i.attempt===1).every(i=>i.previousDiff===''));assert.notEqual(inputs[0].workspace,inputs[2].workspace);
   assert.equal(result.tokens,200);assert.equal(JSON.parse(await readFile(join(f.root,'out/report.json'),'utf8')).status,'verified');

@@ -9,7 +9,7 @@ export interface Proposal {diff:string;summary:string;tokens?:number;model:strin
 export interface AgentInput {workspace:string;attempt:number;strategy:string;report:string;feedback:string;previousDiff:string;signal:AbortSignal;maxDiffBytes:number;allowedPaths:string[];protectedPaths:string[]}
 export type RepairAgent=(input:AgentInput)=>Promise<Proposal>;
 export interface CommandEvidence {name:string;argv:string[];code:number|null;stdout:string;stderr:string;durationMs:number}
-export interface Attempt {number:number;checks:CommandEvidence[];summary?:string;model?:string;tokens?:number;patchHash?:string;paths?:string[];riskFlags?:string[];acceptance?:Acceptance;verification?:Acceptance;error?:string}
+export interface Attempt {number:number;checks:CommandEvidence[];summary?:string;model?:string;tokens?:number;patchHash?:string;paths?:string[];riskFlags?:string[];acceptance?:Acceptance;verification?:Acceptance;verificationChecks?:CommandEvidence[];error?:string}
 export interface RepositoryCandidate {id:'a'|'b';strategy:string;status:'pending'|'verified'|'failed'|'inconclusive'|'budget_exhausted'|'cancelled';attempts:Attempt[];patchHash?:string;evaluatedPatchHash?:string;artifact?:string}
 export interface RepositoryRun {version:1;profileId:string;profileHash:string;revision:string;sourceHash?:string;suiteHash?:string;generation:'codex'|'scripted';status:'running'|'verified'|'failed'|'not_reproduced'|'inconclusive'|'cancelled';report:string;createdAt:string;durationMs:number;tokens:number;usageKnown:boolean;baseline?:Acceptance;candidates:RepositoryCandidate[];error?:string;cleanupError?:string}
 export interface RunOptions {outputDirectory:string;report:string;agent:RepairAgent;generation:'codex'|'scripted';signal?:AbortSignal}
@@ -75,7 +75,7 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
      if(!attempt.acceptance.passed){feedback=JSON.stringify(attempt.acceptance.checks);attempt.error='External acceptance checks failed.';await persist();continue;}
      const fresh=await copyWorkspace(baseline,join(work,`${candidate.id}-${n}-verify`),signal),verified=await applyDiff(fresh,profile,applied.diff,signal);
      if(verified.patchHash!==applied.patchHash)throw new Inconclusive('Patch digest changed in independent verification.');
-     const finalChecks=await localChecks(profile,fresh,home,signal);
+     const finalChecks=await localChecks(profile,fresh,home,signal);attempt.verificationChecks=finalChecks;
      if(finalChecks.length!==3||finalChecks.some(c=>c.code!==0))throw new Inconclusive('Local checks were inconsistent in independent verification.');
      attempt.verification=await evaluateRepository(profile,suite,fresh.root,home,signal,ids);await assertExactPatch(fresh,applied.patchHash,signal);
      if(!attempt.verification.passed)throw new Inconclusive('External checks were inconsistent in independent verification.');

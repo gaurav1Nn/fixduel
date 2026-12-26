@@ -10,7 +10,9 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "doctor": "node --env-file-if-exists=.env.local --import tsx scripts/doctor.ts",
-    "smoke": "node --env-file-if-exists=.env.local --import tsx scripts/smoke.ts"
+    "smoke": "node --env-file-if-exists=.env.local --import tsx scripts/smoke.ts",
+    "repair:repo": "node --import tsx scripts/repository.ts",
+    "demo:repository": "node --import tsx scripts/repository-demo.ts"
   },
   "dependencies": {
     "next": "^16.0.0",

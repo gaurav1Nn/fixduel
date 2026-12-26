@@ -66,3 +66,10 @@ test('a quoted Git path cannot hide a protected file from patch checks',async()=
   await assert.rejects(applyDiff(s,p,diff),/protected/);
  }finally{await f.cleanup();}
 });
+test('a symlinked output parent cannot create a snapshot inside the original repository',async()=>{
+ const f=await fixtureRepository();try{
+  await symlink(f.repo,join(f.root,'alias'));
+  await assert.rejects(snapshotRepository(await loadProfile(f.file),join(f.root,'alias','snapshot')),/outside/);
+  await assert.rejects(readFile(join(f.repo,'snapshot/src/price.mjs')));
+ }finally{await f.cleanup();}
+});

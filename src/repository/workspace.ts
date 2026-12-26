@@ -15,7 +15,7 @@ async function initialize(snapshot:RepoSnapshot,signal?:AbortSignal){
  return snapshot;
 }
 export async function snapshotRepository(profile:RepoProfile,destination:string,signal?:AbortSignal):Promise<RepoSnapshot>{
- const root=await realpath(profile.repository.path),target=resolve(destination);
+ const root=await realpath(profile.repository.path),requested=resolve(destination),target=join(await realpath(dirname(requested)),requested.split('/').at(-1)!);
  if(target===root||target.startsWith(root+'/'))throw new Error('Snapshot must be outside the source repository.');
  const top=(await git(root,['rev-parse','--show-toplevel'],signal)).trim();if(await realpath(top)!==root)throw new Error('Repository path must be its Git root.');
  const revision=(await git(root,['rev-parse',`${profile.repository.revision}^{commit}`],signal)).trim();if(revision!==profile.repository.revision)throw new Error('Revision is not an immutable commit.');
