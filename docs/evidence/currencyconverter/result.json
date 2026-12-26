@@ -1,0 +1,188 @@
+{
+  "kind": "Selected evidence summary; raw runtime data is not published",
+  "repository": "https://github.com/gaurav1Nn/currencyconverter",
+  "revision": "e3524c015e06bf9840ff9f15a19086d2b300a0ae",
+  "sourceHash": "1c9818892276ae60337a2e41c174bbfdf38a2326aa9856e01b8fae9a1cfee2df",
+  "profileHash": "3b6d0345bbcf0863ee620b7040ba3d00ebd2ab531e90b03f52779d55e3d0860f",
+  "suiteHash": "5284be73b4a66082e07afcd458478776e028c748e90c394569b1218bba2a675c",
+  "generation": "codex",
+  "status": "verified",
+  "reportedTokens": 272335,
+  "usageKnown": true,
+  "durationMs": 115001,
+  "baseline": [
+    {
+      "id": "currency-options",
+      "name": "Selectors contain currency codes rather than hook metadata",
+      "passed": false
+    },
+    {
+      "id": "usd-conversion",
+      "name": "USD conversions use the supplied rate for different amounts",
+      "passed": false
+    },
+    {
+      "id": "change-base",
+      "name": "Changing the source currency recalculates using that base",
+      "passed": false
+    },
+    {
+      "id": "hook-usd",
+      "name": "The data hook loads the requested USD rate table",
+      "passed": true
+    },
+    {
+      "id": "hook-eur",
+      "name": "The data hook fetches EUR rates when its input changes",
+      "passed": false
+    },
+    {
+      "id": "http-error",
+      "name": "A non-success HTTP response produces an error state",
+      "passed": false
+    },
+    {
+      "id": "retry",
+      "name": "A successful retry clears an earlier request error",
+      "passed": false
+    },
+    {
+      "id": "latest-request",
+      "name": "A late previous response cannot overwrite the latest currency",
+      "passed": false
+    }
+  ],
+  "candidates": [
+    {
+      "id": "a",
+      "status": "verified",
+      "patchHash": "e7ea9e1f5d0d567d360596de73f8f2f2b6e893c1394aa6884559421768067145",
+      "evaluatedPatchHash": "e7ea9e1f5d0d567d360596de73f8f2f2b6e893c1394aa6884559421768067145",
+      "attempts": [
+        {
+          "number": 1,
+          "tokens": 115620,
+          "model": "Codex \u00b7 authenticated subscription",
+          "files": [
+            "src/App.jsx",
+            "src/hooks/usecurrencyinfo.js"
+          ],
+          "summary": "Proposed a patch to use the rate table, fetch the selected base, handle HTTP errors, and ignore stale responses. The read-only workspace prevented applying or testing it.",
+          "error": null,
+          "localChecks": [
+            {
+              "name": "typecheck",
+              "code": 0
+            },
+            {
+              "name": "unit",
+              "code": 0
+            },
+            {
+              "name": "build",
+              "code": 0
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "currency-options",
+              "passed": true
+            },
+            {
+              "id": "usd-conversion",
+              "passed": true
+            },
+            {
+              "id": "change-base",
+              "passed": true
+            },
+            {
+              "id": "hook-usd",
+              "passed": true
+            },
+            {
+              "id": "hook-eur",
+              "passed": true
+            },
+            {
+              "id": "http-error",
+              "passed": true
+            },
+            {
+              "id": "retry",
+              "passed": true
+            },
+            {
+              "id": "latest-request",
+              "passed": true
+            }
+          ],
+          "verification": [
+            {
+              "id": "currency-options",
+              "passed": true
+            },
+            {
+              "id": "usd-conversion",
+              "passed": true
+            },
+            {
+              "id": "change-base",
+              "passed": true
+            },
+            {
+              "id": "hook-usd",
+              "passed": true
+            },
+            {
+              "id": "hook-eur",
+              "passed": true
+            },
+            {
+              "id": "http-error",
+              "passed": true
+            },
+            {
+              "id": "retry",
+              "passed": true
+            },
+            {
+              "id": "latest-request",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b",
+      "status": "budget_exhausted",
+      "patchHash": null,
+      "evaluatedPatchHash": null,
+      "attempts": [
+        {
+          "number": 1,
+          "tokens": 67272,
+          "model": "Codex \u00b7 authenticated subscription",
+          "files": null,
+          "summary": "Proposed a patch to use the rate table for currency options and conversions, fetch the selected base, handle HTTP errors and retries, and ignore stale responses. The patch has not been applied or tested.",
+          "error": "Git operation failed: error: corrupt patch at <stdin>:75\n",
+          "localChecks": [],
+          "acceptance": null,
+          "verification": null
+        },
+        {
+          "number": 2,
+          "tokens": 89443,
+          "model": "Codex \u00b7 authenticated subscription",
+          "files": null,
+          "summary": "Proposed a patch to use the rate table for options and conversions, fetch the selected base, handle HTTP errors, and ignore stale responses. No files were changed or tests run.",
+          "error": "Reported model usage exceeded the shared token budget.",
+          "localChecks": [],
+          "acceptance": null,
+          "verification": null
+        }
+      ]
+    }
+  ]
+}

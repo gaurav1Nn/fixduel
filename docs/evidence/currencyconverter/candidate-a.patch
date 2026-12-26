@@ -1,0 +1,63 @@
+diff --git a/src/App.jsx b/src/App.jsx
+index 452cf59..2d960e2 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import { InputBox } from './components';
+-import useCurrencyInfo from './hooks/usecurrencyInfo';
++import useCurrencyInfo from './hooks/usecurrencyinfo';
+ 
+ function App() {
+   const [amount, setAmount] = useState(0);
+@@ -8,7 +8,7 @@ function App() {
+   const [to, setTo] = useState('inr');
+   const [convertedAmount, setConvertedAmount] = useState(0);
+ 
+-  const currencyInfo = useCurrencyInfo(from);
++  const { data: currencyInfo } = useCurrencyInfo(from);
+   const options = Object.keys(currencyInfo);
+ 
+   const swap = () => {
+diff --git a/src/hooks/usecurrencyinfo.js b/src/hooks/usecurrencyinfo.js
+index 154f676..7a7934b 100644
+--- a/src/hooks/usecurrencyinfo.js
++++ b/src/hooks/usecurrencyinfo.js
+@@ -22,17 +22,31 @@ function useCurrencyInfo(currency) {
+   const [error, setError] = useState(null);
+ 
+   useEffect(() => {
++    let active = true;
+     setLoading(true);
+-    fetch(` https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@2024-03-06/v1/currencies/usd.json`)
+-      .then((res) => res.json())
++    setError(null);
++    fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@2024-03-06/v1/currencies/${currency}.json`)
+       .then((res) => {
+-        setData(res[currency]);
+-        setLoading(false);
++        if (!res.ok) {
++          throw new Error(`Failed to fetch currency rates: ${res.status}`);
++        }
++        return res.json();
++      })
++      .then((res) => {
++        if (active) {
++          setData(res[currency] || {});
++          setLoading(false);
++        }
+       })
+       .catch((error) => {
+-        setError(error);
+-        setLoading(false);
++        if (active) {
++          setError(error);
++          setLoading(false);
++        }
+       });
++    return () => {
++      active = false;
++    };
+   }, [currency]);
+ 
+   return { data, loading, error };
