@@ -23,3 +23,9 @@ Final review fixes — queue pagination bypass, interrupted-state recovery, proc
 Verification — real model run 1: one pass/one timeout. Real run 2: one failed patch/one pass. Actual cloud baseline failed three checks and repaired source passed seven. Standalone production build and doctor pass. No external repository, PR, public demo, social post or competition submission was created.
 
 Cost/cleanup — used existing trial resources; no purchase or plan upgrade. Last platform inventory contained only the private suspended coordinator. Exact final billing was not independently reconciled.
+
+GitHub implementation follow-up — user requested live integration, authorized GitHub OAuth, then explicitly approved private `gaurav1Nn/proof-booking-fixture`, the original baseline files and one unmerged Candidate B PR. Added connector discovery, real account readiness, coordinator gateway transport, private fixture creation/recovery, exact baseline verification and connection UI. No repeated approval was requested after the concrete action was approved.
+
+Live result — PR https://github.com/gaurav1Nn/proof-booking-fixture/pull/1 . Verified open/unmerged, only booking.mjs changed, and remote bytes match patch dc04d30f615b7cdaf0653fd33b28d3259de24aafbd150c29cce49712b8bbcc49. Retrying returned the same PR. Existing actual Candidate B was freshly re-evaluated; seven business checks passed without new model API calls.
+
+Review fixes — frozen preparation baseline hashes, exact approved proposal/run match on retries, environment destination conflicts before writes, read-only repository rejection, partial fixture recovery without overwrites, and chunking under the actual 8192-byte Sprite argument limit. All 32 tests and six browser journeys pass; strict typecheck and production build pass.

@@ -2,6 +2,7 @@ import { assertPublishable, digest,criteriaDigest } from './policy';
 import { getStore } from './store';
 import { SUITE_HASH } from './evaluator';
 import type { Run,Candidate } from './types';
+import { getGitHubConfig,GitHubClient } from './github';
 export function publicationManifest(run:Run,candidate:Candidate){return {run:run.id,candidate:candidate.id,patch:candidate.patchHash,baseline:run.baselineFiles,criteria:run.approvedCriteriaHash,suite:candidate.evaluation?.suiteHash,destination:run.publicationTarget};}
 export function assertPublicationContext(run:Run,candidate:Candidate,approvedHash:string,releaseHash:string,target:{repo:string;base:string}){
  assertPublishable(candidate,approvedHash);
@@ -17,10 +18,10 @@ export async function publish(id:string,candidateId:string,approvedHash:string,r
 async function publishLocked(id:string,candidateId:string,approvedHash:string,releaseHash:string){
   const store=getStore(),run=store.require(id),candidate=run.candidates.find(c=>c.id===candidateId);if(!candidate)throw new Error('Candidate not found.');
   assertPublishable(candidate,approvedHash);if(digest(JSON.stringify(candidate.files))!==approvedHash)throw new Error('Patch bytes changed after evaluation.');
-  const repo=process.env.PROOF_GITHUB_REPO;const base=process.env.PROOF_GITHUB_BASE||'main';const gateway=process.env.PROOF_GITHUB_GATEWAY;
+  const config=getGitHubConfig();const repo=config?.repo;const base=config?.base||'main';const gateway=config?.gateway;
   if(!repo||!/^[-\w.]+\/[-\w.]+$/.test(repo)||!gateway)throw new Error('Connect the GitHub connector and configure an owned fixture repository before publication. You can download the verified patch now.');
   assertPublicationContext(run,candidate,approvedHash,releaseHash,{repo,base});if(run.publication)return run.publication.url;
-  const api=async(path:string,method='GET',data?:unknown)=>{const r=await fetch(`${gateway.replace(/\/$/,'')}/repos/${repo}${path}`,{method,headers:{'Content-Type':'application/json',Accept:'application/vnd.github+json'},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(20_000)});if(!r.ok)throw new Error(`GitHub returned HTTP ${r.status}.`);return r.json();};
+  const client=new GitHubClient(config!);const api=(path:string,method='GET',data?:unknown)=>client.request(`/repos/${repo}${path}`,method,data);
   const head=await api(`/git/ref/heads/${encodeURIComponent(base)}`);const commit=await api(`/git/commits/${head.object.sha}`);
   // Only publish against the original fixture bytes, never arbitrary or changed code.
   for(const file of run.baselineFiles!){const current=await api(`/contents/${file.path}?ref=${encodeURIComponent(head.object.sha)}`);if(digest(Buffer.from(current.content,'base64').toString('utf8'))!==file.hash)throw new Error('The target repository changed. Evaluate its current source before publishing.');}

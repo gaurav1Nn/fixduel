@@ -1,9 +1,11 @@
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { command } from '../core/process';
 import type { CommandResult, Sandbox, Workspace } from './types';
 import { waitReady } from './local';
+export function flyctlBinary(){return process.env.FLYCTL_BIN||(existsSync(resolve('tools/flyctl'))?resolve('tools/flyctl'):'flyctl');}
 export function assertOwnedName(name:string,prefix:string){if(!new RegExp(`^${prefix}-[a-z0-9-]+$`).test(name))throw new Error('Resource ownership mismatch.');}
 export function serviceDefinition(token:string){return {description:'Proof owned booking fixture',endpoint:{port:8080,protocol:'http'},process:{argv:['node','/home/sprite/proof-fixture/server.mjs'],cwd:'/home/sprite/proof-fixture',env:{PORT:'8080',HOST:'0.0.0.0',EVALUATION_TOKEN:token}},desired_state:'running'};}
 export function parseExec(text:string):CommandResult {
@@ -20,7 +22,7 @@ export class SpriteApi {
     if(!path.startsWith('/v1/'))throw new Error('Invalid platform API path.');
     if(this.token){const r=await fetch(`https://api.sprites.dev${path}`,{method,headers:{Authorization:`Bearer ${this.token}`,'Sprites-Api-Version':'2026-12-01','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(600_000)});const text=await r.text();if(!r.ok)throw new Error(`Sprites ${r.status}: ${text.slice(0,500)}`);return text;}
     const args=['sprites','api','-o',this.org,path,'-X',method,'-H','Sprites-Api-Version: 2026-12-01','-H','Content-Type: application/json'];if(body)args.push('--data-binary','@-');
-    const r=await command(process.env.FLYCTL_BIN||'flyctl',args,{input:body?JSON.stringify(body):undefined,timeout:610_000});if(r.code!==0)throw new Error(`Sprites API failed: ${(r.stdout||r.stderr).slice(0,800)}`);return r.stdout;
+    const r=await command(flyctlBinary(),args,{input:body?JSON.stringify(body):undefined,timeout:610_000});if(r.code!==0)throw new Error(`Sprites API failed: ${(r.stdout||r.stderr).slice(0,800)}`);return r.stdout;
   }
   async json(path:string,method='GET',body?:unknown){return JSON.parse(await this.call(path,method,body));}
   async exec(name:string,argv:string[],timeout=60_000){return parseExec(await this.call(`/v1/sprites/${name}/exec`,'POST',{argv,stream:false,timeout_ms:Math.min(timeout,600_000),max_output_bytes:500_000}));}

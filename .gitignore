@@ -10,3 +10,4 @@ playwright-report/
 .DS_Store
 
 .proof-browser-tests/
+tools/flyctl

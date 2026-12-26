@@ -8,7 +8,7 @@ Demo: A capacity-one booking app oversells under concurrency. The same external 
 
 Fly resources used: Sprites 2 create/exec/checkpoint/fork/services/worker URL/delete. Slot recycling supports the proposed three-resource budget. Actual cloud lifecycle and all seven repaired checks were verified.
 
-Connector status: GitHub publication adapter implemented and tested against simulated responses. A Fly GitHub connector has not been connected or used live. Do not claim live connector usage before an actual approved PR. Direct OpenAI API access alone does not satisfy a Fly connector requirement.
+Connector status: GitHub OAuth is connected to the private coordinator and was used live to create a user-approved private synthetic fixture and unmerged repair PR: https://github.com/gaurav1Nn/proof-booking-fixture/pull/1 . Remote patch bytes, single-file scope and retry behavior were verified. This demonstrates actual Fly GitHub connector usage. The private fixture is separate from the main application’s still-pending public source repository.
 
 Pending fields: Approved public repository, public app URL, genuine demo recording, confirmed connector usage and social-post URL. Nothing has been submitted or posted automatically.
 

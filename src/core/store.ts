@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BOOKING_CRITERIA, type Run, type RunInput, type RunEvent, type RunStatus } from './types';
 import { criteriaDigest } from './policy';
+import { getGitHubConfig } from './github';
 const ACTIVE = new Set<RunStatus>(['queued','baseline','repairing','evaluating']);
 export class Store {
   private db: DatabaseSync;
@@ -15,7 +16,8 @@ export class Store {
     if (!input.title?.trim() || !input.report?.trim()) throw new Error('Describe the bug before creating a run.');
     if(input.fixture!=='booking') throw new Error('This repository is not in the approved fixture list.');
     const now = new Date().toISOString();
-    const run: Run = { ...input, title: input.title.trim().slice(0,160), report: input.report.trim().slice(0,5000), id: randomUUID(), status:'awaiting_approval',createdAt:now,updatedAt:now,criteria:[...BOOKING_CRITERIA],backend: process.env.PROOF_BACKEND==='sprites'?'sprites':'local',agent: process.env.PROOF_AGENT==='openai'?'openai':process.env.PROOF_AGENT==='connector'?'connector':'codex',resources:[],publicationTarget:process.env.PROOF_GITHUB_REPO?{repo:process.env.PROOF_GITHUB_REPO,base:process.env.PROOF_GITHUB_BASE||'main'}:undefined,cancelRequested:false,candidates:[{id:'a',name:'Candidate A',strategy:'Minimal correction',status:'pending',files:[],diff:''},{id:'b',name:'Candidate B',strategy:'Independent alternative',status:'pending',files:[],diff:''}] };
+    const github=getGitHubConfig();
+    const run: Run = { ...input, title: input.title.trim().slice(0,160), report: input.report.trim().slice(0,5000), id: randomUUID(), status:'awaiting_approval',createdAt:now,updatedAt:now,criteria:[...BOOKING_CRITERIA],backend: process.env.PROOF_BACKEND==='sprites'?'sprites':'local',agent: process.env.PROOF_AGENT==='openai'?'openai':process.env.PROOF_AGENT==='connector'?'connector':'codex',resources:[],publicationTarget:github?.repo?{repo:github.repo,base:github.base||'main'}:undefined,cancelRequested:false,candidates:[{id:'a',name:'Candidate A',strategy:'Minimal correction',status:'pending',files:[],diff:''},{id:'b',name:'Candidate B',strategy:'Independent alternative',status:'pending',files:[],diff:''}] };
     this.db.prepare('INSERT INTO runs VALUES (?,?)').run(run.id,JSON.stringify(run)); this.event(run.id,'intake','Bug report received. Review the acceptance criteria.'); return run;
   }
   list(): Run[] { return this.db.prepare('SELECT data FROM runs ORDER BY rowid DESC LIMIT 50').all().map(r=>JSON.parse(String(r.data))); }

@@ -1,0 +1,3 @@
+import { getGitHubConfig,GitHubClient } from '../src/core/github';
+async function main(){const c=getGitHubConfig();if(!c)throw new Error('Not connected');const client=new GitHubClient(c),repo='gaurav1Nn/proof-booking-fixture';const meta=await client.request('/repos/'+repo);console.log(JSON.stringify({repo:meta.full_name,private:meta.private,branch:meta.default_branch,permissions:meta.permissions}));try{const files=await client.request('/repos/'+repo+'/contents/');console.log(JSON.stringify(files.map((x:any)=>({name:x.name,type:x.type,sha:x.sha}))));}catch(e){console.log(String(e));}}
+main().catch(e=>{console.error(String(e));process.exitCode=1});

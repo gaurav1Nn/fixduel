@@ -63,9 +63,13 @@ The Dockerfile builds a Linux standalone package with Chromium. Supply persisten
 
 ## GitHub
 
+Open **Connections → GitHub release connection → Check GitHub connection**. The app discovers the Fly.io OAuth connector and verifies the account with a real GitHub request. It displays Fly's authorization link if access is missing. Choose an existing owned fixture and verify it, or explicitly approve creation of a new private demo repository. The app will not overwrite an existing repository.
+
+Local development can call the connector through the trusted Fly coordinator (`PROOF_GITHUB_MODE=remote`, `PROOF_COORDINATOR`, authenticated `flyctl`). Requests execute on that coordinator; GitHub OAuth credentials never enter the local app or a candidate. On the hosted coordinator use `PROOF_GITHUB_MODE=direct` to discover/call the gateway there. The selected repository is persisted in ignored runtime configuration. New runs freeze that destination in their release manifests.
+
 Connect GitHub through Fly's connector dashboard, granting only the coordinator access. Configure `PROOF_GITHUB_GATEWAY`, `PROOF_GITHUB_REPO` and optional `PROOF_GITHUB_BASE` **before** creating a run. The target repository must contain exact original `booking.mjs` and `server.mjs` at its root.
 
-Both source files are verified at the immutable target head SHA. Changed source, suite, criteria, patch, destination, branch movement and another candidate's publication are rejected. Repeating approval for the same release returns its existing PR. The API flow has simulated-response tests; no external repository or PR was created. Live publication awaits connection and explicit user approval.
+Both source files are verified at the immutable target head SHA. Changed source, suite, criteria, patch, destination, branch movement and another candidate's publication are rejected. Repeating approval for the same release returns its existing PR. Actual GitHub OAuth and the user-approved live private-repository/PR rehearsal succeeded: https://github.com/gaurav1Nn/proof-booking-fixture/pull/1 . Remote bytes match the evaluated Candidate B patch; the PR changes only `booking.mjs` and remains unmerged. This fixture is separate from the main application’s public source publication.
 
 ## Verify
 

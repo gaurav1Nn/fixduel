@@ -16,3 +16,11 @@ test('owner can create an intake and must approve fixed business criteria',async
  await page.reload();await expect(page.getByRole('button',{name:new RegExp(title)}).last()).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
+test('GitHub setup requires explicit repository creation consent',async({page})=>{
+ await page.route('**/api/github',async route=>route.fulfill({json:{connected:true,login:'fixture-owner'}}));
+ await page.goto('/');await page.getByRole('button',{name:'New repair run',exact:true}).click();await page.getByLabel('Owner token').fill('proof-browser-test-owner');await page.getByRole('button',{name:'Unlock workspace'}).click();await expect(page.getByRole('dialog')).not.toBeVisible();
+ await page.getByRole('button',{name:'Connections',exact:false}).click();await page.getByRole('button',{name:'Check GitHub connection'}).click();await expect(page.getByText('fixture-owner',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Create private demo',exact:true}).click();await expect(page.getByRole('button',{name:'Create private fixture',exact:true})).toBeDisabled();
+ await page.getByLabel('I approve creating this private demo repository and its two baseline files.').check();await expect(page.getByRole('button',{name:'Create private fixture',exact:true})).toBeEnabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
