@@ -22,6 +22,15 @@ test('one active run prevents another from consuming repair resources', () => {
   assert.throws(() => s.queue(b.id), /another run/i);
   s.cancel(a.id); assert.equal(s.queue(b.id).status, 'queued');
 });
+test('an older active run still blocks execution after fifty new intake reports',()=>{
+ const s=makeStore(),a=s.create(input);s.approve(a.id,a.criteria);s.queue(a.id);
+ for(let i=0;i<52;i++)s.create(input);
+ const b=s.create(input);s.approve(b.id,b.criteria);assert.throws(()=>s.queue(b.id),/another run/i);
+});
+test('restart recovery marks interrupted work inconclusive without inventing a pass',()=>{
+ const s=makeStore(),a=s.create(input);s.approve(a.id,a.criteria);s.queue(a.id);
+ s.recoverInterrupted();const r=s.require(a.id);assert.equal(r.status,'failed');assert.match(r.error!,/interrupted/i);assert.equal(r.candidates.some(c=>c.status==='passed'),false);
+});
 test('cancellation is persisted and cannot be undone by a late worker result', () => {
   const s = makeStore(); const run = s.create(input); s.cancel(run.id);
   assert.equal(s.get(run.id)?.status, 'cancelled');

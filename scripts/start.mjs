@@ -1,0 +1,6 @@
+import { resolve } from 'node:path';
+process.env.PROOF_DATA_DIR=resolve(process.env.PROOF_DATA_DIR||'.proof');
+process.env.PORT||='3100';
+process.env.HOSTNAME||='127.0.0.1';
+process.env.PROOF_ORIGIN||=`http://${process.env.HOSTNAME}:${process.env.PORT}`;
+await import('../.next/standalone/server.js');

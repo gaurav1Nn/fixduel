@@ -1,0 +1,3 @@
+import { body,fail,requireSameOrigin } from '@/core/http';
+import { safeEqual } from '@/core/policy';
+export async function POST(request:Request){try{requireSameOrigin(request);const {token}=await body(request);const expected=process.env.PROOF_OWNER_TOKEN;if(!expected||typeof token!=='string'||!safeEqual(token,expected))return Response.json({error:'Owner token is incorrect.'},{status:401});return Response.json({ok:true},{headers:{'Set-Cookie':`proof_owner=${expected}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${new URL(process.env.PROOF_ORIGIN||request.url).protocol==='https:'?'; Secure':''}`}});}catch(e){return fail(e);}}
