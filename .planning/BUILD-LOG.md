@@ -29,3 +29,7 @@ GitHub implementation follow-up — user requested live integration, authorized 
 Live result — PR https://github.com/gaurav1Nn/proof-booking-fixture/pull/1 . Verified open/unmerged, only booking.mjs changed, and remote bytes match patch dc04d30f615b7cdaf0653fd33b28d3259de24aafbd150c29cce49712b8bbcc49. Retrying returned the same PR. Existing actual Candidate B was freshly re-evaluated; seven business checks passed without new model API calls.
 
 Review fixes — frozen preparation baseline hashes, exact approved proposal/run match on retries, environment destination conflicts before writes, read-only repository rejection, partial fixture recovery without overwrites, and chunking under the actual 8192-byte Sprite argument limit. All 32 tests and six browser journeys pass; strict typecheck and production build pass.
+
+Model decision — user chose local Codex for current work and demo rehearsal because no separate OpenAI API credits are available. Updated only PROOF_AGENT in the main ignored environment file; existing key fields were preserved. Confirmed CLI is logged in using ChatGPT. No API key was collected, displayed or called.
+
+Demo decision — record a labelled walkthrough of actual completed local Codex runs and the separately verified GitHub publication. Do not fabricate a fresh run or claim the local coordinator is Sprite-hosted. Official rules explicitly allow model subscriptions but still require the agent itself on a Sprite and at least one connector. Final deployment remains pending.
