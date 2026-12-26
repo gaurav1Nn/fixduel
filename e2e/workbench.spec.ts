@@ -31,8 +31,8 @@ test('a delayed previous run cannot replace the selected run or its evidence tab
  await page.route('**/api/runs',r=>r.fulfill({json:[first,second]}));
  await page.route(`**/api/runs/${first.id}`,async r=>{received();await waiting;await r.fulfill({json:{run:first,events:[]}}).catch(()=>{});});
  await page.route(`**/api/runs/${second.id}`,r=>r.fulfill({json:{run:second,events:[]}}));
- await page.goto('/');await page.getByRole('button',{name:first.title,exact:true}).click();await started;
- await page.getByRole('button',{name:second.title,exact:true}).click();await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();
+ await page.goto('/');await page.locator('.table-row').filter({hasText:first.title}).click();await started;
+ await page.locator('.table-row').filter({hasText:second.title}).click();await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();
  const oldResponse=page.waitForResponse(r=>r.url().endsWith(first.id));release();await (await oldResponse).json();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Evidence library',exact:true}).click();await page.getByRole('button',{name:new RegExp(second.title+' 0 candidate')}).click();
  await expect(page.getByRole('heading',{name:'Independent acceptance evidence'})).toBeVisible();
