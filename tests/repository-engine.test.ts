@@ -41,7 +41,7 @@ test('an already passing baseline stops without using model tokens',async()=>{
 test('suite tampering cannot become a verified result',async()=>{
  const f=await fixtureRepository();try{
   const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async()=>{await writeFile(join(f.suite,'accept.mjs'),"console.log('{}')");return proposal();}});
-  assert.equal(r.status,'inconclusive');assert.ok(r.candidates.every(c=>c.status!=='verified'));assert.match(r.error||'',/suite.*changed/i);
+  assert.equal(r.status,'inconclusive');assert.ok(r.candidates.every(c=>c.status!=='verified'));assert.match(r.error||'',/suite.*changed/i);assert.equal(r.tokens,50);assert.equal(r.usageKnown,true);
  }finally{await f.cleanup();}
 });
 test('missing usage cannot be reported as a free verified repair',async()=>{
@@ -68,7 +68,7 @@ test('command failure feedback reaches the next attempt and protected files cann
 test('cancellation stops model work and persists a cancelled report',async()=>{
  const f=await fixtureRepository(),controller=new AbortController();try{
   const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',signal:controller.signal,agent:async()=>{controller.abort();return proposal();}});
-  assert.equal(r.status,'cancelled');assert.ok(r.candidates.every(c=>c.status!=='verified'));
+  assert.equal(r.status,'cancelled');assert.ok(r.candidates.every(c=>c.status!=='verified'));assert.equal(r.tokens,50);assert.equal(r.usageKnown,true);
  }finally{await f.cleanup();}
 });
 test('a slow model is stopped by the wall-time budget rather than retrying',async()=>{
@@ -83,5 +83,21 @@ test('a pass that cannot be reproduced in a fresh copy is inconclusive',async()=
   const original=await readFile(join(f.suite,'accept.mjs'),'utf8');await writeFile(join(f.suite,'accept.mjs'),original.replace("passed:total(10,2)===20","passed:total(10,2)===20&&!process.argv[2].endsWith('-verify')"));
   const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async()=>proposal()});
   assert.equal(r.status,'inconclusive');assert.ok(r.candidates.every(c=>c.status!=='verified'));assert.match(r.error||'',/inconsistent/);
+ }finally{await f.cleanup();}
+});
+test('a thrown real Codex parsing failure keeps usage unknown rather than reporting zero',async()=>{
+ const f=await fixtureRepository();try{
+  const {parseCodexProposal}=await import('../src/repository/codex');
+  const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'codex',report:'Bug',agent:async()=>parseCodexProposal(JSON.stringify({summary:'A generated fix',diff:twoFileDiff}),'')});
+  assert.equal(r.status,'inconclusive');assert.equal(r.usageKnown,false);
+ }finally{await f.cleanup();}
+});
+test('baseline, candidate and independent verification do not share HOME state',async()=>{
+ const f=await fixtureRepository();try{
+  const entry=join(f.suite,'accept.mjs');let code=await readFile(entry,'utf8');
+  code=code.replace("console.log(JSON.stringify({checks:[",`import {existsSync,writeFileSync} from 'node:fs';const marker=join(process.env.HOME,'acceptance-marker');const fresh=!existsSync(marker);writeFileSync(marker,'seen');\nconsole.log(JSON.stringify({checks:[{id:'fresh-home',name:'No cache carried from another evaluation',passed:fresh,detail:'Evaluation starts with fresh HOME state'},`);
+  await writeFile(entry,code);
+  const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async()=>proposal()});
+  assert.equal(r.status,'verified');assert.ok(r.candidates.every(c=>c.status==='verified'));
  }finally{await f.cleanup();}
 });

@@ -31,11 +31,11 @@
 
 **Interfaces:** Produces shared login throttling and stale-response-safe run selection; existing route contracts stay intact.
 
-- [ ] Write tests for rotating forwarded IPs, retry expiry, secret redaction and delayed run selection/evidence navigation.
-- [ ] Run tests and observe the regressions fail.
-- [ ] Add global login attempt limiter with Retry-After and deterministic expiry tests; gate async refresh by generation and selection, remove timeout-based navigation.
-- [ ] Run npm test and browser tests after build; expect all checks pass.
-- [ ] Commit reliability fixes.
+- [x] Write tests for rotating forwarded IPs, retry expiry, secret redaction and delayed run selection/evidence navigation.
+- [x] Run tests and observe the regressions fail.
+- [x] Add global login attempt limiter with Retry-After and deterministic expiry tests; gate async refresh by generation and selection, remove timeout-based navigation.
+- [x] Run npm test and browser tests after build; expect all checks pass.
+- [x] Commit reliability fixes.
 
 ### Task 2: Profiles and immutable workspaces
 
@@ -43,11 +43,11 @@
 
 **Interfaces:** Produces loadProfile(path), snapshotRepository(profile, destination), applyDiff(workspace, profile, diff), safeCommandEnv(home). Snapshots pin a full commit SHA and hashes.
 
-- [ ] Test protected path precedence, malformed profiles, symlinks, untracked/dirty files, env exclusion and rejected malicious diffs against real temporary Git repositories.
-- [ ] Observe missing adapter failures.
-- [ ] Implement validated profiles and file snapshots from Git blobs; apply text modifications to allowed tracked regular files only, using git apply --check before application.
-- [ ] Run npm test; expect all pass and source worktree untouched.
-- [ ] Commit boundary implementation.
+- [x] Test protected path precedence, malformed profiles, symlinks, untracked/dirty files, env exclusion and rejected malicious diffs against real temporary Git repositories.
+- [x] Observe missing adapter failures.
+- [x] Implement validated profiles and file snapshots from Git blobs; apply text modifications to allowed tracked regular files only, using git apply --check before application.
+- [x] Run npm test; expect all pass and source worktree untouched.
+- [x] Commit boundary implementation.
 
 ### Task 3: Bounded repair engine
 
@@ -55,12 +55,12 @@
 
 **Interfaces:** Consumes Task 2. Produces runRepository(profile, options) -> durable RepositoryRun; RepairAgent -> cumulative diff, summary, tokens, model. External suite receives candidate path as argv and returns JSON named checks.
 
-- [ ] Test actual multi-file repairs and exact feedback, maximum attempts, independent candidates, failed baseline startup, tampered suite, token limits, cancellation and final clean-copy verification using real commands.
-- [ ] Observe missing engine failures.
-- [ ] Implement frozen suite, baseline classification, ordered checks, token/wall/diff limits, two independent repair strategies and fresh final evaluation.
-- [ ] Add Codex read-only inspection and diff-schema adapter; validate missing/invalid usage as inconclusive.
-- [ ] Run npm test and typecheck; expect all pass.
-- [ ] Commit engine.
+- [x] Test actual multi-file repairs and exact feedback, maximum attempts, independent candidates, failed baseline startup, tampered suite, token limits, cancellation and final clean-copy verification using real commands.
+- [x] Observe missing engine failures.
+- [x] Implement frozen suite, baseline classification, ordered checks, token/wall/diff limits, two independent repair strategies and fresh final evaluation.
+- [x] Add Codex read-only inspection and diff-schema adapter; validate missing/invalid usage as inconclusive.
+- [x] Run npm test and typecheck; expect all pass.
+- [x] Commit engine.
 
 ### Task 4: Reproducible delivery
 
@@ -68,11 +68,11 @@
 
 **Interfaces:** Consumes runRepository and Codex agent. CLI reports exit 0 for verified, 1 for no verified repair, 2 for invalid invocation. Demo supports explicitly labelled scripted or real Codex generation.
 
-- [ ] Add CLI integration tests for three synthetic bugs, verdicts, persisted reports and labels.
-- [ ] Observe failure without CLI.
-- [ ] Implement CLI and documented examples; ensure no Clean Fanatics path is used.
-- [ ] Run npm test, npm run typecheck, npm run build, npm run test:e2e and the synthetic demonstration.
-- [ ] Commit delivery and obtain one fresh final branch review; fix important findings with regression tests.
+- [x] Add CLI integration tests for three synthetic bugs, verdicts, persisted reports and labels.
+- [x] Observe failure without CLI.
+- [x] Implement CLI and documented examples; ensure no Clean Fanatics path is used.
+- [x] Run npm test, npm run typecheck, npm run build, npm run test:e2e and the synthetic demonstration.
+- [x] Commit delivery and obtain one fresh final branch review; fix important findings with regression tests.
 
 ## Completion
 

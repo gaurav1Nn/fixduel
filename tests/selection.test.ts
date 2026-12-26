@@ -10,3 +10,7 @@ test('out-of-order polls cannot overwrite newer data after navigation',()=>{
  gate.commit(latest,()=>{events=['latest']});gate.commit(old,()=>{events=['stale']});assert.deepEqual(events,['latest']);
  gate.invalidate();gate.commit(latest,()=>{events=['unmounted']});assert.deepEqual(events,['latest']);
 });
+test('an action callback captured on another selection cannot obtain a new refresh ticket',()=>{
+ const gate=new LatestRequest();gate.select('a');const staleRefresh=()=>gate.start('a');gate.select('b');
+ assert.equal(staleRefresh(),undefined);assert.ok(gate.start('b')!==undefined);
+});

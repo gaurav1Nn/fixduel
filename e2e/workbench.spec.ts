@@ -37,3 +37,20 @@ test('a delayed previous run cannot replace the selected run or its evidence tab
  await page.getByRole('button',{name:'Evidence library',exact:true}).click();await page.getByRole('button',{name:new RegExp(second.title+' 0 candidate')}).click();
  await expect(page.getByRole('heading',{name:'Independent acceptance evidence'})).toBeVisible();
 });
+test('a late action response cannot restore a run after navigating to different evidence',async({page})=>{
+ const base={report:'synthetic',fixture:'booking',createdAt:'2026-12-26T00:00:00Z',updatedAt:'2026-12-26T00:00:00Z',criteria:[],backend:'local',agent:'codex',resources:[],cancelRequested:false,candidates:[],baseline:{checks:[],suiteHash:'test',trials:0,passed:false,durationMs:0,startedAt:'2026-12-26T00:00:00Z'}};
+ const first={...base,id:'33333333-3333-4333-8333-333333333333',title:'Pending action run',status:'awaiting_approval'},second={...base,id:'44444444-4444-4444-8444-444444444444',title:'Selected evidence run',status:'failed'};
+ let release!:()=>void,received!:()=>void;const held=new Promise<void>(r=>release=r),started=new Promise<void>(r=>received=r);
+ await page.route('**/api/integrations',r=>r.fulfill({json:{owner:true,backend:'local',agent:'codex'}}));await page.route('**/api/runs',r=>r.fulfill({json:[first,second]}));
+ for(const run of [first,second])await page.route(`**/api/runs/${run.id}`,r=>r.fulfill({json:{run,events:[]}}));
+ await page.route(`**/api/runs/${first.id}/action`,async r=>{if(r.request().postDataJSON().action==='approve'){received();await held;}await r.fulfill({json:first});});
+ await page.goto('/');await page.locator('.table-row').filter({hasText:first.title}).click();await page.getByLabel('These criteria describe the expected behavior.').check();await page.getByRole('button',{name:'Approve & start repair'}).click();await started;
+ await page.getByRole('button',{name:'Evidence library',exact:true}).click();await page.getByRole('button',{name:new RegExp(second.title+' 0 candidate')}).click();await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();
+ const completed=page.waitForResponse(r=>r.url().endsWith(first.id+'/action')&&r.request().postDataJSON().action==='start');release();await (await completed).json();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+ await expect(page.getByRole('heading',{name:second.title,exact:true})).toBeVisible();await expect(page.getByRole('tab',{name:/Evidence/})).toHaveAttribute('aria-selected','true');
+});
+test('polling still displays data when every response takes longer than the poll delay',async({page})=>{
+ const run={id:'55555555-5555-4555-8555-555555555555',title:'Slow network run',status:'failed',createdAt:'2026-12-26T00:00:00Z',candidates:[]};
+ await page.route('**/api/runs',async r=>{await new Promise(resolve=>setTimeout(resolve,2000));await r.fulfill({json:[run]}).catch(()=>{});});
+ await page.goto('/');await expect(page.locator('.table-row').filter({hasText:run.title})).toBeVisible({timeout:7000});
+});

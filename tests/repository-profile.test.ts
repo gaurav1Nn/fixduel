@@ -73,3 +73,9 @@ test('a symlinked output parent cannot create a snapshot inside the original rep
   await assert.rejects(readFile(join(f.repo,'snapshot/src/price.mjs')));
  }finally{await f.cleanup();}
 });
+test('acceptance directory aliases cannot resolve into the source repository',async()=>{
+ const f=await fixtureRepository();try{
+  await symlink(f.repo,join(f.root,'suite-alias'));f.profile.acceptance.directory=join(f.root,'suite-alias');await writeFile(f.file,JSON.stringify(f.profile));
+  await assert.rejects(loadProfile(f.file),/outside/);
+ }finally{await f.cleanup();}
+});

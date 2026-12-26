@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,realpath} from 'node:fs/promises';
 import {resolve,dirname,isAbsolute,matchesGlob} from 'node:path';
 export interface RepoCommand {name:'typecheck'|'unit'|'build';argv:string[];cwd?:string}
 export interface RepoProfile {
@@ -33,7 +33,7 @@ export async function loadProfile(file:string):Promise<RepoProfile>{
  p.checks.forEach((c:unknown,i:number)=>{object(c,['name','argv','cwd'],'command');if(c.name!==['typecheck','unit','build'][i]||!Array.isArray(c.argv)||!c.argv.length||c.argv.length>32||c.argv.some(a=>typeof a!=='string'||!a||a.length>8000||a.includes('\0'))||(c.cwd!==undefined&&c.cwd!=='.'&&!safePath(c.cwd)))throw new Error('Invalid ordered check command.');});
  const limits={attempts:[1,3],wallTimeMs:[1000,900000],commandTimeMs:[100,120000],maxTokens:[1,200000],maxDiffBytes:[64,500000],maxFiles:[1,32],maxSnapshotBytes:[1024,20000000]};
  object(p.budgets,Object.keys(limits),'budget');for(const [key,[min,max]] of Object.entries(limits)){const n=p.budgets[key];if(!Number.isSafeInteger(n)||n<min||n>max)throw new Error(`Invalid budget ${key}.`);}
- const profile=p as unknown as RepoProfile;profile.repository.path=resolve(dirname(file),profile.repository.path);profile.acceptance.directory=resolve(dirname(file),profile.acceptance.directory);
+ const profile=p as unknown as RepoProfile;profile.repository.path=await realpath(resolve(dirname(file),profile.repository.path));profile.acceptance.directory=await realpath(resolve(dirname(file),profile.acceptance.directory));
  if(profile.acceptance.directory===profile.repository.path||profile.acceptance.directory.startsWith(profile.repository.path+'/'))throw new Error('Acceptance suite must be outside the source repository.');
  return profile;
 }

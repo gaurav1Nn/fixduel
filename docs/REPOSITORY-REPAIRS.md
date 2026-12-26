@@ -40,11 +40,11 @@ npm run repair:repo -- --profile /absolute/path/profile.json --report "Describe 
 
 Commands use argv arrays, not interpolated shell text. The profile is trusted owner configuration, not an upload API. An install phase and networked dependencies are not automated in this slice. Supply commands that work on the snapshot; the synthetic example uses Proof's installed compiler. Repositories must currently be UTF-8 text, at most 2,000 files and within the profile's snapshot byte limit. Tracked symlinks/submodules are rejected. Only modifications to existing regular files are accepted; additions, deletions, renames, binary and mode changes are rejected.
 
-Protected globs always win over allowed globs. Tests, spec files, GitHub workflows, lockfiles, package manifests, configuration and migration directories are protected by default. Add domain-specific sensitive paths to `protectedPaths`. Environment files, common credential files and dependency directories are omitted from snapshots. Ignored/untracked files and local edits never enter the pinned source.
+Protected globs always win over allowed globs. Tests, spec files, GitHub workflows, lockfiles, package manifests, configuration and migration directories are protected by default. Add domain-specific sensitive paths to `protectedPaths`. Environment files, common credential files and dependency directories are omitted from snapshots. Untracked files (including ignored files) and local edits never enter the pinned source. Tracked files are intentional inputs, even when an ignore pattern matches them.
 
 ## Acceptance contract
 
-Keep this directory outside the source repository. Its entry is a Node program invoked as:
+Keep this directory outside the source repository. Its physical path, including symlink resolution, must be outside the source repository. Its entry is a Node program invoked as:
 
 ```text
 node /frozen-suite/entry.mjs /fresh-candidate-directory
@@ -64,7 +64,7 @@ A nonzero exit, malformed JSON, missing/duplicate check ids, timeout, or changed
 2. Ask candidate A and B independently for a cumulative multi-file unified diff against that baseline.
 3. Validate paths and limits; run typecheck, unit, build, then external acceptance.
 4. Send exact failure evidence back for another attempt, with a ceiling of three attempts per strategy.
-5. Apply the accepted diff to another clean snapshot and repeat checks before marking it verified.
+5. Apply the accepted diff to another clean snapshot and repeat checks before marking it verified. Baseline, each candidate attempt and each final verification use separate empty HOME/TMPDIR directories. One verified candidate is sufficient; failed alternatives remain visible.
 
 Budgets cover per-command time, total wall time, diff bytes, files, snapshot bytes and reported token consumption. Token usage is a **post-call ceiling**: a call can overshoot, after which its patch is refused and further calls stop. The subscription CLI does not provide a hard dollar cap. Missing usage is inconclusive, never recorded as free. A verified verdict means these scenarios passed; it does not prove every application behavior.
 

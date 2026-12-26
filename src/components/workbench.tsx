@@ -17,16 +17,16 @@ export default function Workbench(){
   const [title,setTitle]=useState('Two people can book the final seat'),[report,setReport]=useState('When two users reserve the last seat at the same time, both bookings succeed. Fix the race, preserve idempotent requests, and keep cancellation and ownership checks working.'),[token,setToken]=useState(''),[approved,setApproved]=useState(false);
   const gate=useRef(new LatestRequest());
   function selectRun(id?:string,nextTab='overview'){
-    gate.current.invalidate();setSelected(id);setRun(undefined);setEvents([]);setApproved(false);setTab(nextTab);setView('runs');
+    gate.current.select(id);setSelected(id);setRun(undefined);setEvents([]);setApproved(false);setTab(nextTab);setView('runs');
   }
   const refresh=useCallback(async()=>{
-    const ticket=gate.current.start();
+    const ticket=gate.current.start(selected);if(ticket===undefined)return;
     try{
       const [list,info,detail]=await Promise.all([api('/api/runs'),api('/api/integrations'),selected?api(`/api/runs/${selected}`):Promise.resolve(undefined)]);
       gate.current.commit(ticket,()=>{setRuns(list);setIntegrations(info);if(detail){setRun(detail.run);setEvents(detail.events);}});
     }catch(e){gate.current.commit(ticket,()=>setError((e as Error).message));}
   },[selected]);
-  useEffect(()=>{void refresh();const timer=setInterval(refresh,1600);return()=>{clearInterval(timer);gate.current.invalidate();};},[refresh]);
+  useEffect(()=>{let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;const poll=async()=>{await refresh();if(!stopped)timer=setTimeout(()=>void poll(),1600);};void poll();return()=>{stopped=true;clearTimeout(timer);gate.current.invalidate();};},[refresh]);
   async function perform(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn();await refresh();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const create=()=>perform(async()=>{const r=await api('/api/runs',{title,report,fixture:'booking'});selectRun(r.id);setModal(undefined);});
   const action=(action:string,extra:Record<string,unknown>={})=>perform(async()=>{await api(`/api/runs/${selected}/action`,{action,...extra});});
