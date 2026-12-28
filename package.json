@@ -1,15 +1,24 @@
 {
-  "name": "proof-release-engineer",
+  "name": "fixduel",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3100",
-    "build": "next build",
-    "start": "next start --hostname 0.0.0.0 --port 3100",
+    "build": "next build && node scripts/package.mjs",
+    "start": "node --env-file-if-exists=.env.local scripts/start.mjs",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "doctor": "tsx scripts/doctor.ts"
+    "doctor": "node --env-file-if-exists=.env.local --import tsx scripts/doctor.ts",
+    "smoke": "node --env-file-if-exists=.env.local --import tsx scripts/smoke.ts",
+    "setup:booking-profile": "node --import tsx scripts/register-booking.ts",
+    "setup:pricing-profile": "node --env-file-if-exists=.env.local --import tsx scripts/register-pricing.ts",
+    "rehearse:local": "node --env-file-if-exists=.env.local --import tsx scripts/rehearse-local.ts",
+    "demo:record-local": "node --env-file-if-exists=.env.local --import tsx scripts/record-local-demo.mjs",
+    "demo:judges": "node --env-file-if-exists=.env.local --import tsx scripts/record-judges.mjs",
+    "verify:hosted": "node scripts/verify-hosted.mjs",
+    "repair:repo": "node --import tsx scripts/repository.ts",
+    "demo:repository": "node --import tsx scripts/repository-demo.ts"
   },
   "dependencies": {"next": "^16.0.0", "react": "^19.0.0", "react-dom": "^19.0.0", "lucide-react": "^0.468.0", "diff": "^8.0.0"},
   "devDependencies": {"@playwright/test": "^1.57.0", "@types/node": "^24.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "@types/diff": "^7.0.0", "tsx": "^4.21.0", "typescript": "^5.9.0"},

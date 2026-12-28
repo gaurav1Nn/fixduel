@@ -1,0 +1,65 @@
+.analysis {
+  margin: 20px 0;
+  padding: 16px 20px;
+  background: var(--bench);
+  border-left: 3px solid var(--ink);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.report, .note {
+  color: var(--slate);
+}
+
+.analysis p, .observation {
+  margin-top: 8px;
+}
+
+.observation dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 6px 0 12px;
+}
+
+.observation dt { font-weight: 600; }
+
+.analysis details {
+  border-top: 1px solid var(--rule);
+}
+
+.analysis summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.analysis figure {
+  margin-top: 12px;
+  background: #fbf9f4;
+}
+
+.analysis figcaption {
+  padding: 6px 10px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+
+.removed, .added {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+  padding: 4px 10px;
+  font: 13px/1.5 var(--mono);
+  white-space: pre-wrap;
+}
+
+.removed { color: var(--fail); }
+.added { color: var(--pass); }
+.removed code, .added code { font-size: inherit; }
+
+@media (max-width: 600px) {
+  .analysis { padding: 12px; }
+  .observation dl { display: block; }
+  .observation dt { margin-top: 6px; }
+  .removed, .added { grid-template-columns: 3.8em minmax(0, 1fr); }
+}

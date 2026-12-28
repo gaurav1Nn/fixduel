@@ -1,0 +1,83 @@
+{
+  "recording": "Recorded local monitor and editable draft alongside a separate earlier Codex repair.",
+  "sourceCommit": "ca4abd559847e6d47d21e79079040f1a1177ccf4",
+  "repairDurationMs": 40802,
+  "reportedTokens": 126348,
+  "monitorTokens": 0,
+  "modelCallsDuringRecording": 0,
+  "remoteWrites": 0,
+  "cloudExecution": false,
+  "scenes": [
+    {
+      "startMs": 108,
+      "title": "A $20 cart charged $30.",
+      "description": "Fixduel reproduced a checkout bug on a local pricing project. These are the saved results from a real Codex repair."
+    },
+    {
+      "startMs": 4967,
+      "title": "A separate bug added a dollar to receipts.",
+      "description": "The receipt for a $20 charge printed USD 21. Both behaviors needed a fix."
+    },
+    {
+      "startMs": 8806,
+      "title": "Seven failures, eight checks.",
+      "description": "Two repair strategies faced the same frozen tests. Both passed all eight again on clean copies."
+    },
+    {
+      "startMs": 14052,
+      "title": "Both strategies wrote the same patch.",
+      "description": "Fixduel shows the tie and the exact changes to quantity, rounding and receipt formatting."
+    },
+    {
+      "startMs": 18887,
+      "title": "Can the agent find the bug on its own?",
+      "description": "In a temporary owner workspace, we opt in to checks on the original pricing commit and future approved revisions."
+    },
+    {
+      "startMs": 23721,
+      "title": "The server checks a fresh copy.",
+      "description": "This check runs during the recording. It uses no model tokens and cannot start a repair."
+    },
+    {
+      "startMs": 29017,
+      "title": "The failed check lands in the Inbox.",
+      "description": "The daily standup separates failures from work awaiting review. The earlier verified repair is still waiting for its owner."
+    },
+    {
+      "startMs": 33962,
+      "title": "Turn the failure into an editable assignment.",
+      "description": "The draft includes the pinned commit and measured failures. We leave it unsubmitted. Repairs require owner approval."
+    },
+    {
+      "startMs": 39989,
+      "title": "Back to the earlier completed repair.",
+      "description": "This separate run on the same commit generated the two fixes shown in the public replay. No model runs during this recording."
+    },
+    {
+      "startMs": 45009,
+      "title": "Compare both fixes against the original.",
+      "description": "Zero quantities, free items and cents all matter. The owner can inspect each result before selecting a patch."
+    },
+    {
+      "startMs": 50018,
+      "title": "Review the evidence behind the suggestion.",
+      "description": "Compare attempts, changed files, elapsed time and reported tokens. The owner still makes the release decision."
+    },
+    {
+      "startMs": 54736,
+      "title": "Six checks tie the decision to the verified patch.",
+      "description": "The release plan checks the source, rules and evidence. A repository map identifies files and callers to review."
+    },
+    {
+      "startMs": 60542,
+      "title": "Plan recovery before shipping.",
+      "description": "If the change ships, the plan names the patch to revert and the checks to repeat. No merge, deployment or rollback occurs here."
+    },
+    {
+      "startMs": 65397,
+      "title": "One earlier repair. One new check.",
+      "description": "Only the saved repair used model tokens. Fixduel catches regressions, prepares the work and leaves publication to the owner."
+    }
+  ],
+  "durationMs": 71601
+}

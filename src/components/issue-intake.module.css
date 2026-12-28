@@ -1,0 +1,53 @@
+.intake {
+  margin-top: 16px;
+  padding-block: 10px;
+  border-block: 1px solid var(--rule);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.intake summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.intake p {
+  margin-top: 8px;
+  color: var(--slate);
+}
+
+.lookup {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lookup input {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+}
+
+.preview {
+  margin-block: 14px 4px;
+}
+
+.preview .report {
+  max-height: 9rem;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--bench);
+}
+
+.preview button {
+  margin-top: 10px;
+}
+
+@media (max-width: 390px) {
+  .lookup {
+    flex-direction: column;
+  }
+}

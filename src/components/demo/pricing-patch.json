@@ -1,0 +1,7 @@
+{
+  "commit": "ca4abd5598",
+  "durationMs": 40802,
+  "tokens": 126348,
+  "patchHash": "6c5e47340196b093d395523fff5c460c60ace5b21850201b8b2e2b97c53eaa86",
+  "diff": "diff --git a/src/price.mjs b/src/price.mjs\nindex ad5a2b3..87cc81a 100644\n--- a/src/price.mjs\n+++ b/src/price.mjs\n@@ -1,2 +1,2 @@\n /** @param {number} price @param {number} qty */\n-export const total = (price, qty) => price * (qty + 1);\n+export const total = (price, qty) => Math.round((price * qty + Number.EPSILON) * 100) / 100;\ndiff --git a/src/receipt.mjs b/src/receipt.mjs\nindex 8693ee0..d1d362e 100644\n--- a/src/receipt.mjs\n+++ b/src/receipt.mjs\n@@ -1,2 +1,2 @@\n /** @param {number} amount */\n-export const label = amount => `USD ${amount + 1}`;\n+export const label = amount => `USD ${amount}`;\n"
+}

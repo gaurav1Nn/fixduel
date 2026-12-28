@@ -1,5 +1,9 @@
 # Proposed implementation roadmap
 
+The current dashboard releases are documented in [Phase 4](../docs/PHASE-4.md), [Phase 3](../docs/PHASE-3.md) and [Phase 2](../docs/PHASE-2.md). The [submission kit](../submission/README.md) tracks the remaining event steps. The phase numbers below belong to the original event proposal.
+
+Historical original proposal. Its approval/status text below describes December 26 and is superseded by `.planning/STATE.md`. The core product, repository-dashboard Phase 1 and six local improvements have since been implemented. See `docs/LOCAL-IMPROVEMENTS-DELIVERY.md` for current delivery and remaining work.
+
 Prepared December 26, 2026. All phases are pending implementation approval. Dates are planning estimates, not commitments. The final event cutoff is January 2, 2027, at 13:29 IST. Aim to have the submission package ready on January 1.
 
 ## Phase 1 — Prove the platform and evaluation boundary

@@ -7,3 +7,15 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 .DS_Store
+
+.next-dev/
+.proof-*/
+repository-adapter-delivery/
+.claude/
+.codex/
+.agents/
+.aws/
+*.tar.gz
+*.tar
+*.log
+/submission/Fixduel-Hackmas.zip

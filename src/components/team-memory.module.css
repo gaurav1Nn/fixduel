@@ -1,0 +1,16 @@
+.panel { min-width: 0; overflow-wrap: anywhere; margin: 28px 0; border-top: 1px solid var(--ink); padding: 20px 0; }
+.heading, .actions, .list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.heading h2 { display: flex; align-items: baseline; gap: 12px; }
+.panel small, .caption { font-size: 13px; font-weight: 400; color: var(--slate); }
+.caption { margin: 6px 0 12px; max-width: 76ch; }
+.list li { border-top: 1px solid var(--rule); padding: 12px 0; }
+.list li > div:first-child { flex: 1 1 210px; min-width: 0; }
+.list small { display: block; }
+.list strong { font-size: 13px; color: var(--slate); }
+.editor { margin: 16px 0; padding: 16px; background: var(--bench); }
+.editor label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+.editor select, .editor textarea { display: block; font: inherit; font-weight: 400; width: 100%; margin: 5px 0 0; }
+.editor textarea { resize: vertical; }
+.editor select { color: var(--ink); background: var(--cream); border: 1px solid var(--ink); padding: 9px; border-radius: 4px; }
+.editor small { margin-right: auto; }
+.history { margin-top: 18px; }

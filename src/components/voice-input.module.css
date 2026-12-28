@@ -1,0 +1,50 @@
+.voice {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.panel {
+  margin-top: 8px;
+  padding: 14px;
+  background: var(--bench);
+  border-left: 3px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.panel p {
+  margin: 0 0 10px;
+}
+
+.panel p:last-child {
+  margin-bottom: 0;
+}
+
+.panel label {
+  font-weight: 600;
+}
+
+.panel textarea {
+  display: block;
+  width: 100%;
+  margin: 6px 0 8px;
+  font-size: 16px;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.live {
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.live span {
+  color: var(--slate);
+  font-style: italic;
+}
