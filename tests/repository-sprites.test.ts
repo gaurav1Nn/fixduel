@@ -196,3 +196,38 @@ test('the owned pricing profile exercises all eight rules and TypeScript through
     assert.equal(f.api.created.length,5);
   }finally{await f.close();}
 });
+
+test('a repository worker whose create response is lost stays recorded until its deletion is confirmed',async()=>{
+  for(const failDelete of [false,true]){
+    const f=await setup();try{
+      const id=await f.start(),json=f.api.json.bind(f.api);
+      f.api.failDelete=failDelete;
+      f.api.json=async(...args)=>{await json(...args);throw new Error('socket closed');};
+      await f.execute(id);
+      const run=f.store.require(id);
+      assert.equal(run.status,'failed');assert.equal(f.api.created.length,1);assert.deepEqual(run.resources,f.api.created);
+      assert.deepEqual(run.cleanupPending,failDelete?f.api.created:[]);assert.equal(f.api.active.size,failDelete?1:0);
+    }finally{await f.close();}
+  }
+});
+async function runWithNotes(notes:string){
+  const f=await setup();try{
+    await writeFile(join(f.repo,'NOTES.md'),notes);
+    await command('git',['-C',f.repo,'add','NOTES.md']);
+    await command('git',['-C',f.repo,'-c','user.name=Proof','-c','user.email=proof@example.invalid','commit','-qm','Notes']);
+    f.profile.repository.revision=(await command('git',['-C',f.repo,'rev-parse','HEAD'])).stdout.trim();
+    await writeFile(f.file,JSON.stringify(f.profile));
+    const id=await f.start();await f.execute(id);
+    return {run:f.store.require(id),created:f.api.created.length};
+  }finally{await f.close();}
+}
+test('ordinary text about tokens and locales does not block a Sprite run',async()=>{
+  const {run}=await runWithNotes('Send a Bearer token in the header. Locales: sk-SK, en-GB. Class sk-chasing-dot-before.\n');
+  assert.equal(run.status,'ready',run.error);
+});
+test('a realistic credential still blocks the upload and names its file',async()=>{
+  for(const secret of ['ghp_'+'aB3'.repeat(12),'sk-proj-'+'aB3_'.repeat(10),'Authorization: Bearer '+'eyJhbGciOiJIUzI1NiJ9.'+'aB3'.repeat(10)]){
+    const {run,created}=await runWithNotes('value = '+secret+'\n');
+    assert.equal(run.status,'failed');assert.match(run.error||'',/credential.*NOTES\.md/i);assert.ok(!run.error!.includes(secret));assert.equal(created,0);
+  }
+});

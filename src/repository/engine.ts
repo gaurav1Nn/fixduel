@@ -5,7 +5,7 @@ import {digest,publicError,redactPrivateText} from '../core/policy';
 import {command} from '../core/process';
 import {safeCommandEnv,type RepoProfile} from './profile';
 import {snapshotRepository,copyWorkspace,applyDiff,git,assertWorkspaceUnchanged,type RepoSnapshot} from './workspace';
-import {freezeSuite,evaluateRepository,Inconclusive,type Acceptance} from './acceptance';
+import {freezeSuite,evaluateRepository,Inconclusive,SuiteFault,type Acceptance} from './acceptance';
 export interface RepairExplanation {cause:string;changes:string;limitations:string[]}
 export interface Proposal {diff:string;summary:string;tokens?:number;model:string;explanation?:RepairExplanation}
 export interface AgentInput {memoryNotes?:string[];workspace:string;attempt:number;strategy:string;report:string;feedback:string;previousDiff:string;signal:AbortSignal;maxDiffBytes:number;allowedPaths:string[];protectedPaths:string[]}
@@ -15,6 +15,8 @@ export interface Attempt {number:number;checks:CommandEvidence[];summary?:string
 export interface RepositoryCandidate {id:'a'|'b';strategy:string;status:'pending'|'verified'|'failed'|'inconclusive'|'budget_exhausted'|'cancelled';attempts:Attempt[];patchHash?:string;evaluatedPatchHash?:string;artifact?:string;files?:{path:string;content:string;mode?:'100644'|'100755'}[]}
 export interface RepositoryRun {version:1;profileId:string;profileHash:string;revision:string;sourceHash?:string;suiteHash?:string;generation:'codex'|'scripted'|'none';status:'running'|'checked'|'verified'|'failed'|'not_reproduced'|'inconclusive'|'cancelled';report:string;createdAt:string;durationMs:number;tokens:number;usageKnown:boolean;baseline?:Acceptance;baselineCommands?:CommandEvidence[];candidates:RepositoryCandidate[];error?:string;cleanupError?:string}
 export interface RunOptions {worker?:Worker;qa?:import('./qa').QaPlan;approvedSuiteHash?:string;outputDirectory:string;report:string;agent:RepairAgent;generation:'codex'|'scripted';signal?:AbortSignal;onProgress?:(run:RepositoryRun)=>void|Promise<void>}
+/** Evidence for one candidate is unusable. The other candidate's result still stands. */
+class CandidateInconclusive extends Inconclusive {}
 async function waitForAgent(agent:RepairAgent,input:AgentInput){
  return new Promise<Proposal>((resolve,reject)=>{
   let abortTimer:ReturnType<typeof setImmediate>|undefined;
@@ -87,7 +89,11 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
   const initialFeedback=run.baselineCommands?redactPrivateText(JSON.stringify({
     checks:visible,ci:run.baselineCommands.map(({name,code,stdout,stderr})=>({name,code,stdout,stderr})),
   }),[work,profile.repository.path,profile.acceptance.directory]):JSON.stringify(visible);
+  // One call without reported usage leaves the run's total unknown, even if later calls report theirs.
+  let usageLost=false,unmetered=false;
   for(const candidate of run.candidates){
+   // Without reported usage the shared token budget cannot be enforced, so make no more calls.
+   if(unmetered){candidate.status='inconclusive';continue;}
    let feedback=initialFeedback,previousDiff='';
    candidate.status='failed';
    for(let n=1;n<=profile.budgets.attempts;n++){
@@ -98,11 +104,14 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
     const workspace=await copyWorkspace(baseline,join(work,`${candidate.id}-${n}`),signal);
     let proposal:Proposal;
     try{proposal=await waitForAgent(options.agent,{workspace:workspace.root,attempt:n,strategy:candidate.strategy,report:options.report,feedback,previousDiff,signal,maxDiffBytes:profile.budgets.maxDiffBytes,allowedPaths:profile.allowedPaths,protectedPaths:profile.protectedPaths});}
-    catch(e){throw new Inconclusive(`Repair agent did not complete: ${publicError(e)}`);}
-    if(!Number.isSafeInteger(proposal?.tokens)||proposal.tokens!<=0){run.usageKnown=false;throw new Inconclusive('Model token usage is missing or invalid; no repair is accepted.');}
-    run.tokens+=proposal.tokens!;run.usageKnown=true;attempt.tokens=proposal.tokens;attempt.model=proposal.model;
+    catch(e){
+     usageLost=true;const message=`Repair agent did not complete: ${publicError(e)}`;
+     throw signal.aborted?new Inconclusive(message):new CandidateInconclusive(message);
+    }
+    if(!Number.isSafeInteger(proposal?.tokens)||proposal.tokens!<=0){usageLost=unmetered=true;throw new CandidateInconclusive('Model token usage is missing or invalid; no repair is accepted.');}
+    run.tokens+=proposal.tokens!;run.usageKnown=!usageLost;attempt.tokens=proposal.tokens;attempt.model=proposal.model;
     signal.throwIfAborted();await suite.assertFrozen();
-    if(typeof proposal.diff!=='string'||typeof proposal.summary!=='string'||typeof proposal.model!=='string'||!proposal.model)throw new Inconclusive('Invalid model proposal.');
+    if(typeof proposal.diff!=='string'||typeof proposal.summary!=='string'||typeof proposal.model!=='string'||!proposal.model)throw new CandidateInconclusive('Invalid model proposal.');
     attempt.summary=publicError(new Error(proposal.summary));
     if(proposal.explanation)attempt.explanation={cause:publicError(new Error(proposal.explanation.cause)),changes:publicError(new Error(proposal.explanation.changes)),limitations:proposal.explanation.limitations.slice(0,8).map(value=>publicError(new Error(value)))};
     if(run.tokens>profile.budgets.maxTokens){candidate.status='budget_exhausted';attempt.error='Reported model usage exceeded the shared token budget.';break;}
@@ -114,16 +123,22 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
      if(!attempt.acceptance.passed){feedback=JSON.stringify(attempt.acceptance.checks);attempt.error='External acceptance checks failed.';await persist();continue;}
      const fresh=await copyWorkspace(baseline,join(work,`${candidate.id}-${n}-verify`),signal),verified=await applyDiff(fresh,profile,applied.diff,signal);
      if(verified.patchHash!==applied.patchHash)throw new Inconclusive('Patch digest changed in independent verification.');
-     const verificationHome=await freshHome(`${candidate.id}-${n}-verify`);const repeated=await verify(fresh,verificationHome,applied.patchHash);attempt.verificationChecks=repeated.checks;
-     if(!repeated.result)throw new Inconclusive('Project checks were inconsistent in independent verification.');
+     const verificationHome=await freshHome(`${candidate.id}-${n}-verify`);const repeated=await verify(fresh,verificationHome,applied.patchHash).catch(e=>{throw e instanceof SuiteFault?new CandidateInconclusive('External checks were inconsistent in independent verification.'):e;});attempt.verificationChecks=repeated.checks;
+     if(!repeated.result)throw new CandidateInconclusive('Project checks were inconsistent in independent verification.');
      attempt.verification=repeated.result;
-     if(!attempt.verification.passed)throw new Inconclusive('External checks were inconsistent in independent verification.');
+     if(!attempt.verification.passed)throw new CandidateInconclusive('External checks were inconsistent in independent verification.');
      candidate.files=await Promise.all(applied.paths.map(async path=>({path,content:await readFile(join(fresh.root,path),'utf8'),mode:(fresh.files[path].executable?'100755':'100644') as '100755'|'100644'})));candidate.status='verified';candidate.patchHash=applied.patchHash;candidate.evaluatedPatchHash=verified.patchHash;candidate.artifact=`candidate-${candidate.id}.patch`;await writeFile(join(realOutput,candidate.artifact),applied.diff,{mode:0o600});await persist();break;
-    }catch(e){signal.throwIfAborted();if(e instanceof Inconclusive)throw e;attempt.error=publicError(e);feedback=attempt.error;await persist();}
+    }catch(e){signal.throwIfAborted();if(e instanceof Inconclusive&&!(e instanceof SuiteFault))throw e;attempt.error=redactPrivateText(publicError(e),[work,realOutput,profile.repository.path,profile.acceptance.directory]);feedback=attempt.error;await persist();}
+    }catch(e){
+     if(!(e instanceof CandidateInconclusive))throw e;
+     candidate.status='inconclusive';attempt.error=publicError(e);break;
     }finally{attempt.durationMs=Date.now()-attemptStarted;await persist();}
    }
   }
-  await suite.assertFrozen();run.status=run.candidates.some(c=>c.status==='verified')?'verified':'failed';
+  await suite.assertFrozen();
+  const unclear=run.candidates.find(c=>c.status==='inconclusive');
+  run.status=run.candidates.some(c=>c.status==='verified')?'verified':unclear?'inconclusive':'failed';
+  if(run.status==='inconclusive')run.error=unclear!.attempts.at(-1)?.error;
  }catch(e){
   run.status=options.signal?.aborted?'cancelled':'inconclusive';run.error=publicError(e);
   for(const c of run.candidates){c.status=run.status;delete c.evaluatedPatchHash;}

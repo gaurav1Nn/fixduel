@@ -6,6 +6,7 @@ import {hostname} from 'node:os';
 import { BOOKING_CRITERIA, type Run, type RunInput, type RunEvent, type RunReason, type RunStatus } from './types';
 import { criteriaDigest } from './policy';
 import { getGitHubConfig } from './github';
+import { processIdentity } from './process';
 import {withQA,type QaPlan} from '../repository/qa';
 import type {ApprovedRepository} from '../repository/catalog';
 
@@ -13,12 +14,15 @@ const ACTIVE = new Set<RunStatus>(['queued', 'baseline', 'repairing', 'evaluatin
 export interface MonitorRecord {id:string;scope:string;lastRevision?:string;lastRun?:string}
 export interface ExecutionClaim {runId:string;token:string}
 const CLAIM_LIFETIME_MS=30_000;
-type ClaimRow={run_id:string;token:string;pid:number;host:string;expires_at:number};
+type ClaimRow={run_id:string;token:string;pid:number;host:string;expires_at:number;identity:string|null};
 function ownerAlive(row:ClaimRow){
   if(row.host!==hostname())return row.expires_at>Date.now();
   // A suspended laptop can delay every timer while its child processes remain alive.
   // Never admit overlapping local work solely because a heartbeat was delayed.
-  try{process.kill(row.pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code!=='ESRCH';}
+  try{process.kill(row.pid,0);}catch(error){if((error as NodeJS.ErrnoException).code==='ESRCH')return false;}
+  // The ID may now belong to another process, or to this server after a container restart.
+  const current=row.identity?processIdentity(row.pid):undefined;
+  return current?current===row.identity:row.expires_at>Date.now();
 }
 const ALLOWED_TRANSITIONS: Record<RunStatus, ReadonlySet<RunStatus>> = {
   awaiting_approval: new Set(['queued', 'cancelled']),
@@ -49,10 +53,16 @@ export class Store {
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL,at TEXT NOT NULL,stage TEXT NOT NULL,message TEXT NOT NULL,level TEXT NOT NULL);');
   }
   private claims():ClaimRow[]{
-    return this.db.prepare('SELECT run_id,token,pid,host,expires_at FROM execution_claims').all() as unknown as ClaimRow[];
+    return this.db.prepare('SELECT run_id,token,pid,host,expires_at,identity FROM execution_claims').all() as unknown as ClaimRow[];
   }
+  private claimsReady=false;
   private ensureClaims(){
-    this.db.exec('CREATE TABLE IF NOT EXISTS execution_claims(run_id TEXT PRIMARY KEY,token TEXT NOT NULL,pid INTEGER NOT NULL,host TEXT NOT NULL,expires_at INTEGER NOT NULL)');
+    if(this.claimsReady)return;
+    this.db.exec('CREATE TABLE IF NOT EXISTS execution_claims(run_id TEXT PRIMARY KEY,token TEXT NOT NULL,pid INTEGER NOT NULL,host TEXT NOT NULL,expires_at INTEGER NOT NULL,identity TEXT)');
+    const upgraded=()=>this.db.prepare('PRAGMA table_info(execution_claims)').all().some(column=>column.name==='identity');
+    if(!upgraded())try{this.db.exec('ALTER TABLE execution_claims ADD COLUMN identity TEXT');}catch(error){if(!upgraded())throw error;}
+    // A rolled-back transaction also undoes this table, so remember it only outside one.
+    this.claimsReady=!this.db.isTransaction;
   }
   private interrupt(run:Run){
     run.status='failed';run.reason='interrupted';run.error='Run interrupted by coordinator restart. No patch was marked passed.';
@@ -73,7 +83,7 @@ export class Store {
   }
   private insertClaim(id:string):ExecutionClaim{
     const token=randomUUID();
-    this.db.prepare('INSERT INTO execution_claims(run_id,token,pid,host,expires_at) VALUES(?,?,?,?,?)').run(id,token,process.pid,hostname(),Date.now()+CLAIM_LIFETIME_MS);
+    this.db.prepare('INSERT INTO execution_claims(run_id,token,pid,host,expires_at,identity) VALUES(?,?,?,?,?,?)').run(id,token,process.pid,hostname(),Date.now()+CLAIM_LIFETIME_MS,processIdentity(process.pid)??null);
     return {runId:id,token};
   }
   // Planning precedes the duel ID but still holds the single-worker slot.

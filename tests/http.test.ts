@@ -44,19 +44,61 @@ test('DEMO-08 repeated failed auth attempts are rate limited', () => {
   resetAuthRateLimit('test-ip');
 });
 
-test('DEMO-08 clientKey prefers fly-client-ip and rightmost proxy X-Forwarded-For', () => {
-  assert.equal(
-    clientKey(new Request('https://proof.example', { headers: { 'fly-client-ip': '203.0.113.5', 'x-forwarded-for': '1.1.1.1, 2.2.2.2' } })),
-    '203.0.113.5'
-  );
-  assert.equal(
-    clientKey(new Request('https://proof.example', { headers: { 'x-forwarded-for': 'spoofed-ip, 198.51.100.42' } })),
-    '198.51.100.42'
-  );
+function withEnv(values: Record<string, string | undefined>, work: () => void) {
+  const env = process.env as Record<string, string | undefined>;
+  const previous = Object.fromEntries(Object.keys(values).map(key => [key, env[key]]));
+  const apply = (next: Record<string, string | undefined>) => {
+    for (const [key, value] of Object.entries(next)) if (value === undefined) delete env[key]; else env[key] = value;
+  };
+  apply(values);
+  resetAuthRateLimit();
+  try { work(); } finally { apply(previous); resetAuthRateLimit(); }
+}
+
+test('DEMO-08 client address headers count only when their proxy is configured', () => {
+  const request = new Request('https://proof.example', { headers: { 'fly-client-ip': '203.0.113.5', 'x-forwarded-for': 'spoofed-ip, 198.51.100.42', 'x-real-ip': '192.0.2.1' } });
+  withEnv({ PROOF_TRUST_PROXY: undefined }, () => assert.equal(clientKey(request), 'local'));
+  withEnv({ PROOF_TRUST_PROXY: 'fly' }, () => assert.equal(clientKey(request), '203.0.113.5'));
+  withEnv({ PROOF_TRUST_PROXY: 'forwarded' }, () => assert.equal(clientKey(request), '198.51.100.42'));
+});
+
+test('guessing owner tokens on any route is rate limited, even for a final correct guess', () => {
+  withEnv({ PROOF_OWNER_TOKEN: 'owner-test-secret', PROOF_TRUST_PROXY: undefined }, () => {
+    const attempt = (headers: Record<string, string>) => new Request('https://proof.example/api/integrations', { headers });
+    for (let i = 0; i < 5; i++) {
+      const guess = 'wrong-' + i;
+      assert.equal(isOwner(attempt(i % 2 ? { cookie: 'proof_owner=' + guess } : { authorization: 'Bearer ' + guess, 'fly-client-ip': '10.0.0.' + i })), false);
+    }
+    assert.equal(isOwner(attempt({ authorization: 'Bearer owner-test-secret' })), false);
+    assert.throws(() => requireOwner(attempt({ authorization: 'Bearer owner-test-secret' })), /too many/i);
+  });
+});
+
+test('polling with one stale cookie or no credentials does not lock the owner out', () => {
+  withEnv({ PROOF_OWNER_TOKEN: 'owner-test-secret', PROOF_TRUST_PROXY: undefined }, () => {
+    for (let i = 0; i < 30; i++) {
+      assert.equal(isOwner(new Request('https://proof.example/api/runs', { headers: { cookie: 'proof_owner=previous-token' } })), false);
+      assert.equal(isOwner(new Request('https://proof.example/api/runs')), false);
+    }
+    assert.equal(isOwner(new Request('https://proof.example/api/runs', { headers: { authorization: 'Bearer owner-test-secret' } })), true);
+  });
+});
+
+test('development owner access requires a loopback Host header, not only a loopback server address', () => {
+  withEnv({ PROOF_OWNER_TOKEN: undefined, NODE_ENV: 'development' }, () => {
+    const from = (headers: Record<string, string>) => isOwner(new Request('http://127.0.0.1:3100/api/runs', { headers }));
+    assert.equal(from({ host: '127.0.0.1:3100' }), true);
+    assert.equal(from({ host: 'localhost:3100' }), true);
+    assert.equal(from({ host: '[::1]:3100' }), true);
+    assert.equal(from({ host: 'evil.example:3100' }), false);
+    assert.equal(from({ host: 'localhost.evil.example:3100' }), false);
+    assert.equal(from({ host: '127.0.0.1:3100', 'x-forwarded-host': 'tunnel.example' }), false);
+    assert.equal(from({ host: 'not a host' }), false);
+  });
 });
 
 test('DEMO-06 oversized and malformed intake bodies are rejected', async () => {
-  await assert.rejects(body(new Request('http://localhost', { method: 'POST', body: 'x'.repeat(12001) })), /too large/);
+  await assert.rejects(body(new Request('http://localhost', { method: 'POST', body: 'x'.repeat(32_001) })), /too large/);
   await assert.rejects(body(new Request('http://localhost', { method: 'POST', body: 'invalid' })), /JSON/);
 });
 
@@ -80,5 +122,7 @@ test('API request bodies must be JSON objects and respect the byte limit', async
   for (const value of ['null', '[]', '"string"', '17']) {
     await assert.rejects(body(new Request('http://localhost', {method:'POST',body:value})), /object/i);
   }
-  await assert.rejects(body(new Request('http://localhost', {method:'POST',body:JSON.stringify({text:'€'.repeat(5000)})})), /too large/i);
+  await assert.rejects(body(new Request('http://localhost', {method:'POST',body:JSON.stringify({text:'€'.repeat(11_000)})})), /too large/i);
+  const report = 'न'.repeat(5000);
+  assert.equal((await body(new Request('http://localhost', {method:'POST',body:JSON.stringify({report})}))).report, report);
 });

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { dataRoot } from '@/core/orchestrator';
 import { getStore } from '@/core/store';
 import { isOwner } from '@/core/http';
+import { redactPrivateText } from '@/core/policy';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
@@ -22,7 +23,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   if(run.fixture==='repository'&&file.endsWith('.patch')&&!isOwner(request))return new Response('Not found',{status:404});
   try {
     const bytes = await readFile(join(dataRoot(), 'artifacts', ...path));
-    return new Response(bytes, {
+    // Visitors see the same redaction here as in the run API.
+    const content = file.endsWith('.json') && !isOwner(request)
+      ? JSON.stringify(JSON.parse(bytes.toString('utf8'), (_key, value) => typeof value === 'string' ? redactPrivateText(value) : value))
+      : bytes;
+    return new Response(content, {
       headers: {
         'Content-Type': file.endsWith('.png') ? 'image/png' : file.endsWith('.zip') ? 'application/zip' : file.endsWith('.json') ? 'application/json' : 'text/plain',
         'X-Content-Type-Options': 'nosniff',

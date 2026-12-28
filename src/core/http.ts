@@ -1,14 +1,15 @@
-import { safeEqual, publicError } from './policy';
+import { digest, safeEqual, publicError } from './policy';
 
 const AUTH_WINDOW_MS = 60_000;
 const AUTH_MAX_FAILURES = 5;
 const AUTH_MAX_KEYS = 2_000;
-const authFailures = new Map<string, number[]>();
+type AuthFailure = { at: number; guess?: string };
+const authFailures = new Map<string, AuthFailure[]>();
 
 function pruneAuthFailures(now: number) {
   const cutoff = now - AUTH_WINDOW_MS;
   for (const [key, times] of authFailures) {
-    const recent = times.filter(t => t > cutoff);
+    const recent = times.filter(t => t.at > cutoff);
     if (recent.length === 0) authFailures.delete(key);
     else authFailures.set(key, recent);
   }
@@ -20,16 +21,14 @@ function pruneAuthFailures(now: number) {
 }
 
 export function clientKey(request: Request): string {
-  // Prefer proxy-set client IP header over client-supplied leftmost X-Forwarded-For.
-  const flyIp = request.headers.get('fly-client-ip')?.trim();
-  if (flyIp) return flyIp;
-  const fwd = request.headers.get('x-forwarded-for');
-  if (fwd) {
-    const parts = fwd.split(',').map(s => s.trim()).filter(Boolean);
-    if (parts.length > 0) return parts[parts.length - 1];
-  }
-  const real = request.headers.get('x-real-ip')?.trim();
-  return real || 'local';
+  // Anyone can send these headers. Believe one only when the operator says a proxy sets it.
+  // Otherwise every caller shares one limit, which header changes cannot avoid.
+  const proxy = process.env.PROOF_TRUST_PROXY;
+  const address = proxy === 'fly' ? request.headers.get('fly-client-ip')
+    // The nearest proxy appends the rightmost address. The rest is client-supplied.
+    : proxy === 'forwarded' ? request.headers.get('x-forwarded-for')?.split(',').at(-1)
+    : undefined;
+  return address?.trim() || 'local';
 }
 
 export function isHttpsRequest(request: Request): boolean {
@@ -41,30 +40,38 @@ export function isHttpsRequest(request: Request): boolean {
 
 export function checkAuthRateLimit(key: string, now = Date.now()): { allowed: boolean; retryAfterSec?: number } {
   const cutoff = now - AUTH_WINDOW_MS;
-  const recent = (authFailures.get(key) ?? []).filter(t => t > cutoff);
+  const recent = (authFailures.get(key) ?? []).filter(t => t.at > cutoff);
   if (recent.length === 0) {
     authFailures.delete(key);
     return { allowed: true };
   }
   authFailures.set(key, recent);
   if (recent.length >= AUTH_MAX_FAILURES) {
-    const retryAfterSec = Math.max(1, Math.ceil((recent[0] + AUTH_WINDOW_MS - now) / 1000));
+    const retryAfterSec = Math.max(1, Math.ceil((recent[0].at + AUTH_WINDOW_MS - now) / 1000));
     return { allowed: false, retryAfterSec };
   }
   return { allowed: true };
 }
 
-export function recordAuthFailure(key: string, now = Date.now()) {
+/** Pass the credential when it is sent automatically, so repeats of one stale value count once. */
+export function recordAuthFailure(key: string, now = Date.now(), credential?: string) {
   if (authFailures.size >= AUTH_MAX_KEYS) pruneAuthFailures(now);
   const cutoff = now - AUTH_WINDOW_MS;
-  const recent = (authFailures.get(key) ?? []).filter(t => t > cutoff);
-  recent.push(now);
+  const recent = (authFailures.get(key) ?? []).filter(t => t.at > cutoff);
+  const guess = credential === undefined ? undefined : digest(credential);
+  if (guess && recent.some(t => t.guess === guess)) return;
+  recent.push({ at: now, guess });
   authFailures.set(key, recent);
 }
 
 export function resetAuthRateLimit(key?: string) {
   if (key) authFailures.delete(key);
   else authFailures.clear();
+}
+
+function isLoopback(host: string) {
+  try { return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL('http://' + host).hostname); }
+  catch { return false; }
 }
 
 export function isOwner(request: Request) {
@@ -77,13 +84,23 @@ export function isOwner(request: Request) {
     if (rawCookie) {
       try { cookie = decodeURIComponent(rawCookie); } catch { cookie = ''; }
     }
-    return safeEqual(bearer || cookie || '', token);
+    const credential = bearer || cookie;
+    if (!credential) return false;
+    // Check the limit first. A correct guess must not reveal itself once guessing is blocked.
+    const key = clientKey(request);
+    if (!checkAuthRateLimit(key).allowed) return false;
+    if (safeEqual(credential, token)) return true;
+    recordAuthFailure(key, Date.now(), credential);
+    return false;
   }
-  const host = new URL(request.url).hostname;
-  return process.env.NODE_ENV !== 'production' && ['127.0.0.1', 'localhost', '[::1]'].includes(host);
+  // Next builds request.url from its own address. Only the Host headers show what the browser
+  // asked for, so a site rebinding its name to this machine is caught here.
+  const hosts = [new URL(request.url).host, request.headers.get('host'), request.headers.get('x-forwarded-host')];
+  return process.env.NODE_ENV !== 'production' && hosts.every(host => host === null || isLoopback(host));
 }
 
 export function requireOwner(request: Request) {
+  if (!isOwner(request) && process.env.PROOF_OWNER_TOKEN && !checkAuthRateLimit(clientKey(request)).allowed) throw new Error('Too many failed attempts. Try again shortly.');
   if (!isOwner(request)) throw new Error('Owner authentication required. Open owner access to connect.');
   requireSameOrigin(request);
 }
@@ -92,6 +109,9 @@ export function requireSameOrigin(request: Request) {
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(process.env.PROOF_ORIGIN || request.url).origin) throw new Error('Cross-origin actions are not allowed.');
 }
+
+// Fits the 5,000-character report limit in any script, including JSON escapes.
+export const MAX_BODY_BYTES = 32_000;
 
 export async function body(request: Request) {
   const reader = request.body?.getReader();
@@ -103,7 +123,7 @@ export async function body(request: Request) {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > 12_000) { await reader.cancel(); throw new Error('Request body is too large.'); }
+        if (size > MAX_BODY_BYTES) { await reader.cancel(); throw new Error('Request body is too large.'); }
         chunks.push(value);
       }
     } finally { reader.releaseLock(); }

@@ -30,7 +30,7 @@ function clean(value: string) {
   return redactPrivateText(value.replace(/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').trim());
 }
 
-// Keep the serialized draft within the run route's 12 kB body limit, including multi-byte characters.
+// Keep the serialized draft within the run route's body limit, including multi-byte characters.
 function shorten(text: string, maxChars: number, maxBytes: number) {
   let output = '';
   for (const char of text) {

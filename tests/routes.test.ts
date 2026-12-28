@@ -325,3 +325,22 @@ test('PUB-04 publish route rejects mismatched destination repo and locks selecti
     cleanup();
   }
 });
+
+test('public evidence JSON hides private paths from visitors but not from the owner', async () => {
+  const { dir, store, cleanup } = setupEnv();
+  try {
+    const run = store.create({ title: 'Public', report: 'Demo', fixture: 'booking', isPublic: true });
+    mkdirSync(join(dir, 'artifacts', run.id), { recursive: true });
+    const saved = { passed: false, checks: [{ id: 'browser', passed: false, detail: 'ENOENT /Users/someone/project/trace "quoted"' }], infrastructureError: 'Missing /home/someone/app/file.js' };
+    for (const file of ['baseline.json', 'candidate-a.json']) {
+      writeFileSync(join(dir, 'artifacts', run.id, file), JSON.stringify(saved));
+      const get = (headers?: Record<string, string>) => getArtifact(new Request('https://proof.example/api/artifacts/x', { headers }), { params: Promise.resolve({ path: [run.id, file] }) });
+      const visitor = await get();
+      assert.equal(visitor.status, 200);
+      const text = await visitor.text();
+      assert.ok(!text.includes('someone'), text);
+      assert.equal(JSON.parse(text).checks[0].id, 'browser');
+      assert.deepEqual(await (await get({ authorization: 'Bearer route-owner-secret' })).json(), saved);
+    }
+  } finally { cleanup(); }
+});

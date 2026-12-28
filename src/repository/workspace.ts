@@ -33,9 +33,25 @@ export async function snapshotRepository(profile:RepoProfile,destination:string,
  return initialize({root:target,revision,sourceHash:digest(JSON.stringify(files)),files},signal);
 }
 export async function copyWorkspace(baseline:RepoSnapshot,destination:string,signal?:AbortSignal){return initialize({...baseline,root:resolve(destination)},signal);}
+/** Models write LF diffs, often without the final newline. Git needs both to match the source. */
+function normalizeDiff(diff:string,files:RepoSnapshot['files']){
+ const lines=(diff.endsWith('\n')?diff.slice(0,-1):diff).split('\n');let crlf=false,before=0,after=0;
+ return lines.map((line,i)=>{
+  if(before>0||after>0){
+   if(line.startsWith('\\'))return line;
+   if(!line.startsWith('+'))before--;if(!line.startsWith('-'))after--;
+   return crlf&&!line.endsWith('\r')&&!lines[i+1]?.startsWith('\\')?(line||' ')+'\r':line;
+  }
+  const source=/^--- "?a\/(.+?)"?$/.exec(line),hunk=/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+  if(source){const content=Object.hasOwn(files,source[1])?files[source[1]].content:'';crlf=content.includes('\r\n')&&!/(?<!\r)\n/.test(content);}
+  if(hunk){before=Number(hunk[1]??1);after=Number(hunk[2]??1);}
+  return line;
+ }).join('\n')+'\n';
+}
 export async function applyDiff(snapshot:RepoSnapshot,profile:RepoProfile,diff:string,signal?:AbortSignal){
  if(typeof diff!=='string'||!diff.trim()||Buffer.byteLength(diff)>profile.budgets.maxDiffBytes)throw new Error('Patch is empty or exceeds diff budget.');
  if(/^(?:old mode|new mode|new file mode|deleted file mode|rename |copy |similarity index|GIT binary patch|Binary files)/m.test(diff))throw new Error('Only text modifications to existing regular files are supported.');
+ diff=normalizeDiff(diff,snapshot.files);
  const stats=await git(snapshot.root,['apply','--numstat','-z','-'],signal,diff),paths:string[]=[];
  for(const stat of stats.split('\0').filter(Boolean)){
   const m=/^(\d+)\t(\d+)\t([\s\S]+)$/.exec(stat);if(!m||!canChange(profile,m[3])||!Object.hasOwn(snapshot.files,m[3])||paths.includes(m[3]))throw new Error('Patch touches a protected, missing or unsafe path.');

@@ -5,6 +5,8 @@ import {digest} from '../core/policy';
 import {safePath,excluded,safeCommandEnv,type RepoProfile} from './profile';
 import {qaSuiteHash,scenarioRunner,type QaPlan} from './qa';
 export class Inconclusive extends Error {}
+/** The suite ran but gave no usable result. After a clean baseline, the candidate patch is the cause. */
+export class SuiteFault extends Inconclusive {}
 export async function suiteDigest(directory:string){return digest(JSON.stringify(await suiteFiles(directory)));}
 export interface AcceptanceCheck {id:string;name:string;passed:boolean;detail:string}
 export interface Acceptance {passed:boolean;checks:AcceptanceCheck[];durationMs:number;suiteHash:string}
@@ -33,30 +35,38 @@ export async function freezeSuite(profile:RepoProfile,directory:string,approved?
 export async function evaluateRepository(profile:RepoProfile,suite:Awaited<ReturnType<typeof freezeSuite>>,workspace:string,home:string,signal:AbortSignal,expectedIds?:string[],remote?:import('./sprite-worker').RemoteCommand):Promise<Acceptance>{
  await suite.assertFrozen();const start=Date.now();let result;
  try{result=remote?await remote('accept'):await command(process.execPath,[join(suite.directory,profile.acceptance.entry),workspace],{cwd:suite.directory,env:safeCommandEnv(home),signal,timeout:profile.budgets.commandTimeMs});}
- catch(e){throw new Inconclusive(`Acceptance suite could not complete: ${(e as Error).message}`);}
- await suite.assertFrozen();if(result.code!==0)throw new Inconclusive(`Acceptance suite failed to execute: ${result.stderr.slice(-1500)}`);
- let parsed:any;try{parsed=JSON.parse(result.stdout);}catch{throw new Inconclusive('Acceptance suite did not return a structured JSON result.');}
- if(!parsed||!Array.isArray(parsed.checks)||!parsed.checks.length||parsed.checks.length>100)throw new Inconclusive('Acceptance suite returned no named checks.');
- const ids=new Set<string>();for(const c of parsed.checks){if(!c||typeof c.id!=='string'||!/^[-a-z0-9]{1,80}$/.test(c.id)||ids.has(c.id)||typeof c.name!=='string'||!c.name||c.name.length>200||typeof c.passed!=='boolean'||typeof c.detail!=='string'||c.detail.length>4000)throw new Inconclusive('Acceptance suite returned invalid checks.');ids.add(c.id);}
+ catch(e){
+  const message=`Acceptance suite could not complete: ${(e as Error).message}`;
+  // A failed Sprite call or a stopped run says nothing about the patch.
+  throw remote||signal.aborted?new Inconclusive(message):new SuiteFault(message);
+ }
+ await suite.assertFrozen();if(result.code!==0)throw new SuiteFault(`Acceptance suite failed to execute: ${result.stderr.slice(-1500)}`);
+ let parsed:any;try{parsed=JSON.parse(result.stdout);}catch{throw new SuiteFault('Acceptance suite did not return a structured JSON result.');}
+ if(!parsed||!Array.isArray(parsed.checks)||!parsed.checks.length||parsed.checks.length>100)throw new SuiteFault('Acceptance suite returned no named checks.');
+ const ids=new Set<string>();for(const c of parsed.checks){if(!c||typeof c.id!=='string'||!/^[-a-z0-9]{1,80}$/.test(c.id)||ids.has(c.id)||typeof c.name!=='string'||!c.name||c.name.length>200||typeof c.passed!=='boolean'||typeof c.detail!=='string'||c.detail.length>4000)throw new SuiteFault('Acceptance suite returned invalid checks.');ids.add(c.id);}
  if(suite.qa?.cases.length){
    const cases=suite.qa.cases;
    if(!suite.runner||digest(suite.runner)!==suite.qa.runnerHash)throw new Inconclusive('The approved scenario runner is unavailable.');
-   let observed;
+   let observed,answered=false;
    try{
      const output=remote?await remote('qa'):await command(process.execPath,['--input-type=module','-',workspace,JSON.stringify(cases.map(c=>c.input))],{
        input:suite.runner,cwd:suite.directory,env:safeCommandEnv(home),signal,timeout:profile.budgets.commandTimeMs,
      });
+     answered=true;
      if(output.code!==0)throw new Error();
      observed=JSON.parse(output.stdout);
-   }catch{throw new Inconclusive('The approved scenarios could not complete.');}
+   }catch{
+     const message='The approved scenarios could not complete.';
+     throw signal.aborted||remote&&!answered?new Inconclusive(message):new SuiteFault(message);
+   }
    await suite.assertFrozen();
-   if(!Array.isArray(observed)||observed.length!==cases.length)throw new Inconclusive('Incomplete QA results.');
+   if(!Array.isArray(observed)||observed.length!==cases.length)throw new SuiteFault('Incomplete QA results.');
    for(const [i,{id,name}] of cases.entries()){
      const result=observed[i];
-     if(ids.has(id)||typeof result?.passed!=='boolean'||typeof result?.detail!=='string'||result.detail.length>400)throw new Inconclusive('Invalid or conflicting QA results.');
+     if(ids.has(id)||typeof result?.passed!=='boolean'||typeof result?.detail!=='string'||result.detail.length>400)throw new SuiteFault('Invalid or conflicting QA results.');
      ids.add(id);parsed.checks.push({id,name,passed:result.passed,detail:result.detail});
    }
  }
- if(expectedIds&&JSON.stringify([...ids])!==JSON.stringify(expectedIds))throw new Inconclusive('Acceptance check identities changed between baseline and candidate.');
+ if(expectedIds&&JSON.stringify([...ids])!==JSON.stringify(expectedIds))throw new SuiteFault('Acceptance check identities changed between baseline and candidate.');
  return {passed:parsed.checks.every((c:AcceptanceCheck)=>c.passed),checks:parsed.checks,durationMs:Date.now()-start,suiteHash:suite.hash};
 }

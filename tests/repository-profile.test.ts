@@ -79,3 +79,40 @@ test('acceptance directory aliases cannot resolve into the source repository',as
   await assert.rejects(loadProfile(f.file),/outside/);
  }finally{await f.cleanup();}
 });
+
+test('common test and configuration names are protected regardless of case or separator',async()=>{
+ const f=await fixtureRepository();try{
+  const p=await loadProfile(f.file);p.protectedPaths.push('src/Billing/**');
+  for(const path of ['src/cart_test.js','src/cart-test.ts','src/cart_spec.rb','src/test_cart.py','src/e2e/checkout.ts','src/Tests/cart.ts','src/spec/cart.ts','src/__mocks__/api.ts','src/config/db.ts','src/Configs/db.ts','src/Cart.Test.ts','src/billing/total.ts'])assert.equal(canChange(p,path),false,path);
+  for(const path of ['src/latest.js','src/contest/entry.ts','src/inspect.ts','src/attestation.ts','src/specials.ts'])assert.equal(canChange(p,path),true,path);
+ }finally{await f.cleanup();}
+});
+test('a correct diff without a final newline still applies',async()=>{
+ const f=await fixtureRepository();try{
+  const p=await loadProfile(f.file),s=await snapshotRepository(p,join(f.root,'snapshot')),t=await snapshotRepository(p,join(f.root,'other'));
+  const expected=await applyDiff(s,p,twoFileDiff),applied=await applyDiff(t,p,twoFileDiff.trimEnd());
+  assert.equal(applied.patchHash,expected.patchHash);
+ }finally{await f.cleanup();}
+});
+async function commitSource(f:Awaited<ReturnType<typeof fixtureRepository>>,path:string,content:string){
+ await writeFile(join(f.repo,path),content);await command('git',['-C',f.repo,'-c','core.autocrlf=false','add','.']);
+ await command('git',['-C',f.repo,'-c','user.name=Proof','-c','user.email=proof@example.invalid','commit','-qm','Source']);
+ f.profile.repository.revision=(await command('git',['-C',f.repo,'rev-parse','HEAD'])).stdout.trim();await writeFile(f.file,JSON.stringify(f.profile));
+ return loadProfile(f.file);
+}
+test('an LF diff repairs a CRLF file and preserves its line endings',async()=>{
+ const f=await fixtureRepository();try{
+  const p=await commitSource(f,'src/windows.mjs','// one\r\n\r\nexport const a = 1;\r\nexport const z = 1;');
+  const s=await snapshotRepository(p,join(f.root,'snapshot'));
+  const diff=twoFileDiff+'diff --git a/src/windows.mjs b/src/windows.mjs\n--- a/src/windows.mjs\n+++ b/src/windows.mjs\n@@ -1,4 +1,5 @@\n // one\n \n-export const a = 1;\n+export const a = 2;\n+export const b = 3;\n export const z = 1;\n\\ No newline at end of file\n';
+  await applyDiff(s,p,diff);
+  assert.equal(await readFile(join(s.root,'src/windows.mjs'),'utf8'),'// one\r\n\r\nexport const a = 2;\r\nexport const b = 3;\r\nexport const z = 1;');
+  assert.equal(await readFile(join(s.root,'src/price.mjs'),'utf8'),'export const total = (price, qty) => price * qty;\n');
+ }finally{await f.cleanup();}
+});
+test('a large UTF-8 source file is not mistaken for a binary file',async()=>{
+ const f=await fixtureRepository();try{
+  const content='// '+'€'.repeat(100000)+'\n',p=await commitSource(f,'src/text.mjs',content);
+  assert.equal((await snapshotRepository(p,join(f.root,'snapshot'))).files['src/text.mjs'].content,content);
+ }finally{await f.cleanup();}
+});

@@ -65,6 +65,7 @@ Fixduel was first called Proof. The settings and the `.proof` data folder keep t
 | `PROOF_GITHUB_BASE` | Base branch name (defaults to `main`) |
 | `PROOF_DATA_DIR` | Directory for SQLite state and artifacts (defaults to `.proof`) |
 | `PROOF_ORIGIN` | Public application origin, including protocol and port, used to validate owner actions behind proxies |
+| `PROOF_TRUST_PROXY` | Set to `fly` or `forwarded` only when that proxy is always in front of the app. Failed sign-ins are then limited per client address. When unset, all callers share one limit of five wrong tokens a minute, so strangers on a public site could briefly block your access. |
 | `PROOF_REPOSITORY_PROFILES` | Server-controlled catalog of approved repository profiles. Set `execution` on each catalog entry to `local` (default) or `sprites`. |
 
 ## Test planning

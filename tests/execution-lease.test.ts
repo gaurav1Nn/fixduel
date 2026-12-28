@@ -65,3 +65,31 @@ test('a delayed heartbeat from a still-live local owner cannot admit overlapping
     store.cancel(run.id);store.releaseExecution(queued.claim);assert.equal(store.queue(next.id).status,'queued');
   }finally{store.close();await rm(root,{recursive:true,force:true});}
 });
+
+for(const [name,pid] of [['this restarted server',process.pid],['an unrelated live process',process.ppid]] as const)
+test(`a crashed owner's claim is recovered when its process ID now belongs to ${name}`,async()=>{
+  const root=await mkdtemp(join(tmpdir(),'fixduel-owner-reused-')),store=new Store(join(root,'state.sqlite'));
+  try{
+    const run=store.create(input),next=store.create(input);store.approve(run.id,run.criteria);store.approve(next.id,next.criteria);
+    store.queueExecution(run.id);
+    const database=new DatabaseSync(store.path);
+    database.prepare("UPDATE execution_claims SET pid=?,identity='started-before-the-crash' WHERE run_id=?").run(pid,run.id);database.close();
+    assert.deepEqual(store.recoverInterrupted().map(r=>r.id),[run.id]);
+    assert.equal(store.require(run.id).reason,'interrupted');
+    assert.equal(store.queueExecution(next.id).run.status,'queued');
+  }finally{store.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('a claims table from an earlier version is upgraded and its expired claim is recovered',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'fixduel-owner-legacy-')),path=join(root,'state.sqlite');
+  const {hostname}=await import('node:os');
+  const first=new Store(path),run=first.create(input);first.approve(run.id,run.criteria);first.queue(run.id);first.close();
+  const database=new DatabaseSync(path);
+  database.exec('DROP TABLE execution_claims; CREATE TABLE execution_claims(run_id TEXT PRIMARY KEY,token TEXT NOT NULL,pid INTEGER NOT NULL,host TEXT NOT NULL,expires_at INTEGER NOT NULL)');
+  database.prepare('INSERT INTO execution_claims VALUES(?,?,?,?,?)').run(run.id,'old',process.pid,hostname(),1);database.close();
+  const store=new Store(path);
+  try{
+    assert.deepEqual(store.recoverInterrupted().map(r=>r.id),[run.id]);
+    const next=store.create(input);store.approve(next.id,next.criteria);assert.equal(store.queueExecution(next.id).run.status,'queued');
+  }finally{store.close();await rm(root,{recursive:true,force:true});}
+});

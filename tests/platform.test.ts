@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseExec, assertOwnedName, serviceDefinition, SpriteApi, SpritesSandbox, SPRITES_API_VERSION, SPRITES_API_ORIGIN } from '../src/platform/sprites';
 
 test('PLAT-01 a platform error inside HTTP 200 is a failed command', () => {
@@ -152,4 +155,56 @@ test('worker deletion waits until the platform releases the resource slot', asyn
   });
   await new SpritesSandbox('proof-deleting', api, 0).deleteById('proof-deleting-a');
   assert.equal(lists, 3);
+});
+
+async function fakeFlyctl(script: string, work: (api: SpriteApi) => Promise<void>) {
+  const dir = await mkdtemp(join(tmpdir(), 'fixduel-flyctl-')), bin = join(dir, 'flyctl'), previous = process.env.FLYCTL_BIN;
+  await writeFile(bin, '#!/bin/sh\n' + script, { mode: 0o755 });
+  process.env.FLYCTL_BIN = bin;
+  try { await work(new SpriteApi('', 'personal')); }
+  finally { if (previous === undefined) delete process.env.FLYCTL_BIN; else process.env.FLYCTL_BIN = previous; await rm(dir, { recursive: true, force: true }); }
+}
+
+test('cleanup through flyctl accepts a worker that was already deleted', async () => {
+  await fakeFlyctl('echo \'{"error":"not found"}\'; echo "The Sprites API answered with HTTP 404" >&2; exit 22\n', async api => {
+    await assert.doesNotReject(new SpritesSandbox('proof-gone', api, 0).deleteById('proof-gone-a'));
+  });
+});
+
+test('cleanup through flyctl still reports other API and command failures', async () => {
+  for (const script of ['echo "The Sprites API answered with HTTP 500" >&2; exit 22\n', 'echo "Could not resolve host" >&2; exit 6\n']) {
+    await fakeFlyctl(script, async api => {
+      await assert.rejects(new SpritesSandbox('proof-gone', api, 0).deleteById('proof-gone-a'), /proof-gone-a/);
+    });
+  }
+});
+
+test('a worker whose create response is lost was recorded first and is deleted', async () => {
+  for (const operation of ['create', 'fork'] as const) {
+    const active = new Set<string>(), recorded: string[] = [];
+    let lose = operation === 'create';
+    const api = new SpriteApi('fake', 'personal', async (input, init) => {
+      const path = new URL(String(input)).pathname, method = init?.method, body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (method === 'POST' && (path === '/v1/sprites' || path.endsWith('/fork'))) {
+        const name = body.name ?? body.new_sprite_name;
+        assert.ok(recorded.includes(name), 'The worker must be recorded before it is requested.');
+        active.add(name);
+        if (lose) throw new Error('socket closed');
+        return Response.json({ name });
+      }
+      if (path.endsWith('/exec')) return new Response('{"type":"exec","exit_status":0,"stdout":"","stderr":""}');
+      if (path.endsWith('/checkpoint')) return new Response('{"type":"complete","id":"cp"}');
+      if (method === 'DELETE') return new Response(null, { status: active.delete(path.split('/').at(-1)!) ? 204 : 404 });
+      return Response.json({ sprites: [...active].map(name => ({ name })) });
+    });
+    const sandbox = new SpritesSandbox('proof-lost', api, 0), record = (id: string) => { recorded.push(id); };
+    if (operation === 'create') await assert.rejects(sandbox.create('proof-lost-a', record), /socket closed/);
+    else {
+      const source = await sandbox.create('proof-lost-a', record);
+      lose = true;
+      await assert.rejects(sandbox.fork(source, 'proof-lost-b', record), /socket closed/);
+      await sandbox.destroy(source);
+    }
+    assert.deepEqual([...active], []);
+  }
 });

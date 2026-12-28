@@ -81,7 +81,12 @@ export class SpriteApi {
     const args = ['sprites', 'api', '-o', this.org, path, '-X', method, '-H', `Sprites-Api-Version: ${SPRITES_API_VERSION}`, '-H', 'Content-Type: application/json'];
     if (body) args.push('--data-binary', '@-');
     const r = await command(flyctlBinary(), args, { input: body ? JSON.stringify(body) : undefined, timeout: 610_000, signal });
-    if (r.code !== 0) throw new Error(`Sprites API failed: ${(r.stdout || r.stderr).slice(0, 800)}`);
+    if (r.code !== 0) {
+      const message = `Sprites API failed: ${(r.stdout || r.stderr).slice(0, 800)}`;
+      // flyctl reports the HTTP status on stderr and exits with curl's --fail code.
+      const status = r.stderr.match(/answered with HTTP (\d{3})\b/)?.[1];
+      throw status ? new SpriteApiError(Number(status), message) : new Error(message);
+    }
     return r.stdout;
   }
   async json(path: string, method = 'GET', body?: unknown) {
@@ -134,11 +139,20 @@ export class SpritesSandbox implements Sandbox {
     }
     throw new Error(`Failed to delete Sprite ${id} after ${attempts} attempts: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
   }
-  async create(id: string, onCreated?: (workspaceId: string) => void) {
-    assertOwnedName(id, this.prefix);
-    const resource = await this.api.json('/v1/sprites', 'POST', { name: id, labels: ['fixduel-worker'], config: { max_cpus: 2, max_ram_gb: 2, idle_timeout_ms: 60_000 } });
+  /** Record the name before requesting it. A lost response must not leave an unknown Sprite running. */
+  private async provision(id: string, path: string, body: unknown, onCreated?: (workspaceId: string) => void) {
     this.owned.add(id);
     onCreated?.(id);
+    try { return await this.api.json(path, 'POST', body); }
+    catch (error) {
+      // If this deletion also fails, the recorded name is retried by later cleanup.
+      try { await this.destroy({ id, evaluationToken: '' }); } catch {}
+      throw error;
+    }
+  }
+  async create(id: string, onCreated?: (workspaceId: string) => void) {
+    assertOwnedName(id, this.prefix);
+    const resource = await this.provision(id, '/v1/sprites', { name: id, labels: ['fixduel-worker'], config: { max_cpus: 2, max_ram_gb: 2, idle_timeout_ms: 60_000 } }, onCreated);
     const w: Workspace = { id, evaluationToken: randomBytes(24).toString('hex'), url: resource.url || resource.sprite?.url };
     try {
       await this.api.exec(id, ['node', '--version']);
@@ -176,10 +190,12 @@ export class SpritesSandbox implements Sandbox {
       if (!checkpoint) throw new Error('Checkpoint ID missing.');
       this.checkpoint.set(source.id, checkpoint);
     }
-    const r = await this.api.json(`/v1/sprites/${source.id}/fork`, 'POST', { id: checkpoint, new_sprite_name: id });
+    const r = await this.provision(id, `/v1/sprites/${source.id}/fork`, { id: checkpoint, new_sprite_name: id }, onCreated);
     const createdId = r.sprite_name || r.sprite?.name || id;
-    this.owned.add(createdId);
-    onCreated?.(createdId);
+    if (createdId !== id) {
+      this.owned.add(createdId);
+      onCreated?.(createdId);
+    }
     try {
       assertOwnedName(createdId, this.prefix);
     } catch (e) {

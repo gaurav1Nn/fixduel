@@ -38,9 +38,23 @@ const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(?:sk-[A-Za-z0-9_\-.:]+|fm2_[A-Za-z0-9_\-.:]+|FlyV1\s+[A-Za-z0-9_\-.:]+)/g, '[redacted]'],
   [/\b(proof_owner=)[^;\s]+/gi, '$1[redacted]'],
 ];
+const SECRET_NAMES = ['PROOF_OWNER_TOKEN', 'OPENAI_API_KEY', 'PROOF_MODEL_API_KEY', 'SPRITE_TOKEN', 'SPRITES_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN'];
+// Redaction can afford to hide ordinary text. Refusing a repository cannot, so these need
+// realistic lengths, plus digits where a prefix also appears in prose, locales or class names.
+const CREDENTIALS = [
+  /\bBearer\s+(?=[\w.\-+/=]*\d)[\w.\-+/=]{20,}/i,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
+  /\bgithub_pat_[A-Za-z0-9_]{30,}/,
+  /\bsk-(?=[\w-]*\d)(?=[\w-]*[A-Z])[\w-]{20,}/,
+  /\bfm2_[\w\-.:+/=]{20,}/,
+];
+export function containsCredential(text: string): boolean {
+  return SECRET_NAMES.some(name => { const secret = process.env[name]; return !!secret && secret.length >= 8 && text.includes(secret); })
+    || CREDENTIALS.some(pattern => pattern.test(text));
+}
 export function redactSecrets(value: string): string {
   let out = value;
-  for (const name of ['PROOF_OWNER_TOKEN', 'OPENAI_API_KEY', 'PROOF_MODEL_API_KEY', 'SPRITE_TOKEN', 'SPRITES_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN']) {
+  for (const name of SECRET_NAMES) {
     const secret = process.env[name];
     if (secret && secret.length >= 8) out = out.replaceAll(secret, '[redacted]');
   }

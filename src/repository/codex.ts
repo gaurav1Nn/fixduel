@@ -13,8 +13,8 @@ export function parseCodexProposal(text:string,events:string):Proposal{
  const parsed=JSON.parse(text);if(!parsed||typeof parsed.summary!=='string'||!parsed.summary.trim()||typeof parsed.diff!=='string'||!parsed.diff.trim())throw new Error('Codex returned an invalid repository proposal.');
  if(parsed.explanation!==undefined){
   const e=parsed.explanation;
-  if(!e||typeof e.cause!=='string'||!e.cause.trim()||typeof e.changes!=='string'||!e.changes.trim()||!Array.isArray(e.limitations)||e.limitations.length>8||e.limitations.some((v:unknown)=>typeof v!=='string'||!v.trim()))throw new Error('Codex returned an invalid public explanation.');
-  parsed.explanation={cause:e.cause.slice(0,1800),changes:e.changes.slice(0,1800),limitations:e.limitations.map((v:string)=>v.slice(0,1000))};
+  if(!e||typeof e.cause!=='string'||!e.cause.trim()||typeof e.changes!=='string'||!e.changes.trim()||!Array.isArray(e.limitations)||e.limitations.some((v:unknown)=>typeof v!=='string'))throw new Error('Codex returned an invalid public explanation.');
+  parsed.explanation={cause:e.cause.slice(0,1800),changes:e.changes.slice(0,1800),limitations:e.limitations.filter((v:string)=>v.trim()).slice(0,8).map((v:string)=>v.slice(0,1000))};
  }
  let tokens=0,reported=false;
  for(const line of events.split('\n').filter(Boolean)){

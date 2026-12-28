@@ -17,3 +17,11 @@ test('repair explanations are bounded public claims with explicit remaining limi
  assert.deepEqual(result.explanation,{cause:'Quantity includes an extra item.',changes:'Multiply price by the requested quantity.',limitations:['Synthetic currencies only.']});
  assert.throws(()=>parseCodexProposal(JSON.stringify({summary:'Fix',diff:'diff',explanation:{cause:'',changes:'Fix',limitations:[]}}),JSON.stringify({type:'turn.completed',usage:{input_tokens:1,output_tokens:1}})),/explanation/i);
 });
+
+test('blank or surplus limitations do not discard a repair',()=>{
+ const usage=JSON.stringify({type:'turn.completed',usage:{input_tokens:1,output_tokens:1}});
+ const parse=(limitations:unknown)=>parseCodexProposal(JSON.stringify({summary:'Fix',diff:'diff',explanation:{cause:'Cause',changes:'Fix',limitations}}),usage).explanation!.limitations;
+ assert.deepEqual(parse(['']),[]);
+ assert.deepEqual(parse(['',...Array.from({length:9},(_,i)=>'Limit '+i)]),Array.from({length:8},(_,i)=>'Limit '+i));
+ assert.throws(()=>parse([7]),/explanation/i);
+});

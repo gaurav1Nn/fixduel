@@ -3,7 +3,7 @@ import {join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import type {Store} from '../core/store';
-import {redactSecrets} from '../core/policy';
+import {containsCredential} from '../core/policy';
 import {SpriteApi,SpritesSandbox} from '../platform/sprites';
 import {Inconclusive,suiteFiles,type freezeSuite} from './acceptance';
 import type {RepoProfile} from './profile';
@@ -43,8 +43,9 @@ async function bundle(profile:RepoProfile,snapshot:RepoSnapshot,suite:Suite){
     {argv:['node','./'+profile.acceptance.entry,''],cwd:'suite',workspaceIndex:2},
     {argv:['node','--input-type=module','-','',JSON.stringify(suite.qa?.cases.map(c=>c.input)??[])],cwd:'suite',workspaceIndex:3,input:suite.runner},
   ].map(job=>({...job,timeout:profile.budgets.commandTimeMs}));
+  const exposed=files.find(([,text])=>containsCredential(text))?.[0]??(containsCredential(JSON.stringify(commands))?'the registered commands':undefined);
+  if(exposed)throw new Inconclusive(`Remove the credential from ${exposed} before sending this snapshot to a Sprite.`);
   const content=JSON.stringify({files,commands});
-  if(redactSecrets(content)!==content)throw new Inconclusive('Remove credentials from this snapshot before sending it to a Sprite.');
   const archive=gzipSync(content);
   if(archive.byteLength>2_000_000)throw new Inconclusive('Sprite upload exceeds the 2 MB compressed transfer limit.');
   return {hash:createHash('sha256').update(archive).digest('hex'),chunks:archive.toString('base64').match(/.{1,6000}/g)!};
@@ -76,11 +77,11 @@ export function spriteWorker(store:Store,id:string,profile:RepoProfile,api=new S
     const {hash,chunks}=await bundle(profile,snapshot,suite);
     signal.throwIfAborted();
     const name=prefix+'-repo-'+randomUUID().slice(0,8);
-    let created=false;
+    let recorded=false;
     try{
+      // Record the name first. A lost response must not leave an unknown Sprite running.
+      store.trackResource(id,name);recorded=true;
       await api.json('/v1/sprites','POST',{name,labels:['fixduel-worker'],config:{max_cpus:2,max_ram_gb:2,idle_timeout_ms:60000}});
-      created=true;
-      store.trackResource(id,name);
       const exec=async (argv:string[],timeout=30000)=>{
         signal.throwIfAborted();
         const result=await api.exec(name,argv,timeout,signal);
@@ -100,7 +101,7 @@ export function spriteWorker(store:Store,id:string,profile:RepoProfile,api=new S
       if(error instanceof Inconclusive)throw error;
       throw new Inconclusive('Sprite check could not complete. Check capacity, authentication, toolchain and source integrity.');
     }finally{
-      if(created){
+      if(recorded){
         try{await sandbox.deleteById(name);store.releaseResource(id,name);}
         catch{
           store.event(id,'cleanup','The repository Sprite still needs cleanup.','warning');
