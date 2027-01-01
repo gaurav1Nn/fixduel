@@ -1,5 +1,6 @@
 import type { Candidate, Run } from '@/core/types';
 import type { RepositoryReview } from '@/repository/review';
+import { providerName } from '@/repository/repairers';
 
 type Id = Candidate['id'];
 export type Pose = 'inspect' | 'write' | 'wait' | 'present' | 'broken';
@@ -53,7 +54,7 @@ export function progressFor(run: Run): Progress | null {
   const writers = run.candidates.filter(c => c.status === 'repairing');
   if (writers.length) {
     return {
-      heading: writers.length === 2 ? 'Writing two fixes' : 'Writing Fix ' + writers[0].id.toUpperCase(),
+      heading: writers.length === 2 ? 'Writing two fixes' : (run.repairers ? providerName(run.repairers[writers[0].id]) + ' is writing Fix ' : 'Writing Fix ') + writers[0].id.toUpperCase(),
       detail: 'Each strategy works from the original code and the same bug report.',
       art,
     };

@@ -64,7 +64,7 @@ function Editor({runId,close}:{runId:string;close:()=>void}){
         onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
       <label className="field">What goes wrong?<textarea required maxLength={5000} rows={7} value={draft.report} disabled={saving}
         onChange={event=>setDraft({...draft,report:event.target.value})}/></label>
-      <p className="note">Review the recorded details and remove private information before sharing them with Codex.</p>
+      <p className="note">Review the recorded details and remove private information before sharing them with Codex or Claude.</p>
       {error&&<p role="alert" className="problem">{error}</p>}
       <footer className="dialog-foot" style={{flexWrap:'wrap'}}>
         <button className="button" type="button" onClick={close} disabled={saving}>Cancel</button>

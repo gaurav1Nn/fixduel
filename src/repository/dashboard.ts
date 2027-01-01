@@ -10,6 +10,8 @@ import type {Evaluation} from '../core/types';
 import {requireApprovedRepository} from './catalog';
 import {runRepository,type RepairAgent,type RepositoryRun,type Proposal} from './engine';
 import {createCodexAgent} from './codex';
+import {createClaudeAgent} from './claude';
+import {duelOf,repairersOf} from './repairers';
 import type {Acceptance} from './acceptance';
 import {holdCoordinatorAwake} from '../platform/coordinator';
 import {huntScript,huntRunnerHash} from './hunt-runner';
@@ -82,14 +84,15 @@ export async function executeRepositoryRun(id:string,store:Store,controller:Abor
     await mkdir(join(root,'repository-runs'),{recursive:true});await mkdir(artifacts,{recursive:true});
     store.transition(id,'baseline');
     store.event(id,'baseline',`Checking ${run.repository!.name} at commit ${run.repository!.revision}.`);
-    const implementation=options.agent??createCodexAgent(control);
+    const agents={codex:createCodexAgent(control),claude:createClaudeAgent()},repairers=repairersOf(run);
+    const implementation:RepairAgent=options.agent??(input=>agents[repairers[input.candidate]](input));
     const agent:RepairAgent=input=>{
       const job=Promise.resolve().then(()=>implementation({...input,memoryNotes:run.memoryNotes?.slice()}));pendingRepairs.add(job);
       void job.then(()=>pendingRepairs.delete(job),()=>pendingRepairs.delete(job));return job;
     };
     if(run.backend==='sprites')await cleanRepositoryWorkers(store,options.spriteApi);
     const worker=run.backend==='sprites'?spriteWorker(store,id,run.repositoryProfile!,options.spriteApi):undefined;
-    const result=await runRepository(run.repositoryProfile!,{worker,qa:run.qa,approvedSuiteHash:run.repository!.suiteHash,outputDirectory:output,report:run.report,signal:controller.signal,generation:options.agent?'scripted':'codex',agent,onProgress:saveProgress,onEvaluating});
+    const result=await runRepository(run.repositoryProfile!,{worker,qa:run.qa,approvedSuiteHash:run.repository!.suiteHash,outputDirectory:output,report:run.report,signal:controller.signal,generation:options.agent?'scripted':duelOf(run),agent,onProgress:saveProgress,onEvaluating});
     for(const candidate of result.candidates)if(candidate.artifact)await writeFile(join(artifacts,`candidate-${candidate.id}.patch`),await readFile(join(output,candidate.artifact)));
     await writeFile(join(artifacts,'repository-report.json'),JSON.stringify(result,null,2));
     store.mutate(id,value=>{

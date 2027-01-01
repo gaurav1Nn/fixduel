@@ -17,6 +17,7 @@ test('only the owner is told which repository a fix would be published to', asyn
   const visitor = await GET(new Request(url)).text();
   assert.equal(JSON.parse(visitor).owner, false);
   assert.ok(!visitor.includes('private-repo'));
+  assert.equal('claude' in JSON.parse(visitor), false);
 
   const owner = await GET(new Request(url, { headers: { authorization: 'Bearer test-token' } })).json();
   assert.equal(owner.repository, 'example/private-repo');

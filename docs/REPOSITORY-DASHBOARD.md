@@ -4,7 +4,7 @@
 
 [Phase 2](PHASE-2.md) extends this original workflow. A dashboard request can now select a server-defined test plan with the optional `qa` field. The coordinator still owns the test code, permitted inputs, project commands and expected business outcomes.
 
-Phase 1 adds repository intake and repair review to the existing workbench. The booking demonstration remains available. Registered repositories use the existing local repository engine and the authenticated Codex CLI.
+Phase 1 adds repository intake and repair review to the existing workbench. The booking demonstration remains available. Registered repositories use the existing local repository engine and the authenticated Codex CLI, Claude Code, or one of each. Choose under **Who writes the fixes** when starting a duel.
 
 Choose Start a duel, then select an approved repository. Enter the observed bug and review the exact Git commit, editable files, protected paths and fixed business criteria. Approve the rules to start execution. Each strategy can make up to three attempts within its configured budget. A passing attempt must pass again in a fresh source copy.
 

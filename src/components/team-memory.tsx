@@ -73,7 +73,7 @@ function ProjectNotes({profileId}:{profileId:string}){
       {snapshot&&<button type="button" className="button small" disabled={editing||full}
         onClick={()=>setDraft({kind:'convention',text:''})}>Add note</button>}
     </div>
-    <p className={styles.caption}>Saved notes may go to Codex with future repairs for this repository. Leave out secrets. Existing runs keep their original context.</p>
+    <p className={styles.caption}>Saved notes may go to Codex or Claude with future repairs for this repository. Leave out secrets. Existing runs keep their original context.</p>
     {loading&&!snapshot&&<p role="status">Loading notes…</p>}
     {error&&<div className="problem" role="alert">{error}{' '}
       <button className="link" type="button" disabled={loading} onClick={()=>{

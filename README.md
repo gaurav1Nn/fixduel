@@ -174,7 +174,9 @@ Fixduel was first called Proof. The settings and the `.proof` data folder keep t
 |---|---|
 | `PROOF_OWNER_TOKEN` | Required in production for owner mutations and viewing private runs |
 | `PROOF_BACKEND` | Booking demo backend. Choose `local` for development or `sprites`. Registered repositories have their own catalog setting. |
-| `PROOF_AGENT` | `codex` (default) or `connector` |
+| `PROOF_AGENT` | Booking demo model. Choose `codex` (default), `openai` or `connector`. Repository duels choose Codex, Claude or both in the **New duel** form. |
+| `ANTHROPIC_API_KEY` | Optional. Lets Claude write repository fixes with an API key. Without it, Claude uses the account from `claude auth login`. |
+| `PROOF_CLAUDE_MODEL` | Optional Claude model name or alias, such as `opus` or `sonnet`. Claude Code picks its default when unset. |
 | `SPRITE_TOKEN` / `SPRITES_TOKEN` | Fly.io Sprites API token (or authenticated `flyctl`) |
 | `PROOF_GITHUB_GATEWAY` | GitHub API gateway URL for PR publication |
 | `PROOF_GITHUB_REPO` | Target `owner/repo` for approved PRs |

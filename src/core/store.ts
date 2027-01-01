@@ -191,9 +191,10 @@ export class Store {
     run.publicationTarget=registration.summary.github?{...registration.summary.github}:undefined;
     return run;
   }
-  createRepository(input:{title:string;report:string},registration:ApprovedRepository,qa?:QaPlan,notes?:string[],repairFrom?:string):Run {
+  createRepository(input:{title:string;report:string},registration:ApprovedRepository,qa?:QaPlan,notes?:string[],repairFrom?:string,repairers?:Run['repairers']):Run {
     const run=this.draftRepository(input,registration,qa);
     if(repairFrom)run.repairFrom=repairFrom;
+    if(repairers&&qa?.mode!=='replay')run.repairers={...repairers};
     if(notes?.length&&qa?.mode!=='replay')run.memoryNotes=[...notes];
     this.insertRun(run);
     this.event(run.id,'intake','Bug report received. Review the acceptance criteria.');

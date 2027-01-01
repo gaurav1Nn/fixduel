@@ -13,6 +13,8 @@ export interface Run {
   monitored?:boolean;
   repairFrom?:string;
   memoryNotes?:string[];
+  /** Who writes each fix in a repository duel. Codex writes both when this is absent. */
+  repairers?:import('../repository/repairers').Repairers;
   qa?:import('../repository/qa').QaPlan; id: string; title: string; report: string; fixture: 'booking'|'repository'; repository?: RepositorySummary; repositoryProfile?: RepoProfile; repositoryReport?: RepositoryRun; status: RunStatus; reason?: RunReason; createdAt: string; updatedAt: string; criteria: string[]; approvedCriteriaHash?: string; sourceHash?: string; baseline?: Evaluation; candidates: Candidate[]; selectedCandidate?: 'a'|'b'; identicalPatches?: boolean; approvedPatchHash?: string; approvedCandidateId?: 'a'|'b'; approvedRepo?: string; approvedBase?: string; error?: string; backend: 'local'|'sprites'; agent: 'codex'|'connector'|'openai'; baselineFiles?: {path:string;hash:string}[]; publicationTarget?: {repo:string;base:string}; approvedReleaseHash?: string; publication?: {candidate:string;hash:string;url:string}; publishedUrl?: string; resources: string[]; cleanupPending: string[]; isPublic: boolean; cancelRequested: boolean }
 export interface RunEvent { id: number; runId: string; at: string; stage: string; message: string; level: 'info'|'success'|'warning'|'error' }
 export interface RunInput { title: string; report: string; fixture: 'booking'; isPublic?: boolean }

@@ -8,14 +8,15 @@ import {snapshotRepository,copyWorkspace,applyDiff,git,assertWorkspaceUnchanged,
 import {freezeSuite,evaluateRepository,Inconclusive,SuiteFault,type Acceptance} from './acceptance';
 export interface RepairExplanation {cause:string;changes:string;limitations:string[]}
 export interface Proposal {diff:string;summary:string;tokens?:number;model:string;explanation?:RepairExplanation}
-export interface AgentInput {memoryNotes?:string[];workspace:string;attempt:number;strategy:string;report:string;feedback:string;previousDiff:string;signal:AbortSignal;maxDiffBytes:number;allowedPaths:string[];protectedPaths:string[]}
+export type Generation='codex'|'claude'|'claude-codex'|'scripted';
+export interface AgentInput {candidate:'a'|'b';memoryNotes?:string[];workspace:string;attempt:number;strategy:string;report:string;feedback:string;previousDiff:string;signal:AbortSignal;maxDiffBytes:number;allowedPaths:string[];protectedPaths:string[]}
 export type RepairAgent=(input:AgentInput)=>Promise<Proposal>;
 export interface CommandEvidence {name:string;argv:string[];code:number|null;stdout:string;stderr:string;durationMs:number}
 export interface Attempt {number:number;checks:CommandEvidence[];summary?:string;explanation?:RepairExplanation;durationMs?:number;model?:string;tokens?:number;patchHash?:string;paths?:string[];riskFlags?:string[];acceptance?:Acceptance;verification?:Acceptance;verificationChecks?:CommandEvidence[];error?:string}
 export interface RepositoryCandidate {id:'a'|'b';strategy:string;status:'pending'|'verified'|'failed'|'inconclusive'|'budget_exhausted'|'cancelled';attempts:Attempt[];patchHash?:string;evaluatedPatchHash?:string;artifact?:string;files?:{path:string;content:string;mode?:'100644'|'100755'}[]}
-export interface RepositoryRun {version:1;profileId:string;profileHash:string;revision:string;sourceHash?:string;suiteHash?:string;generation:'codex'|'scripted'|'none';status:'running'|'checked'|'verified'|'failed'|'not_reproduced'|'inconclusive'|'cancelled';report:string;createdAt:string;durationMs:number;tokens:number;usageKnown:boolean;baseline?:Acceptance;baselineCommands?:CommandEvidence[];candidates:RepositoryCandidate[];error?:string;cleanupError?:string}
+export interface RepositoryRun {version:1;profileId:string;profileHash:string;revision:string;sourceHash?:string;suiteHash?:string;generation:Generation|'none';status:'running'|'checked'|'verified'|'failed'|'not_reproduced'|'inconclusive'|'cancelled';report:string;createdAt:string;durationMs:number;tokens:number;usageKnown:boolean;baseline?:Acceptance;baselineCommands?:CommandEvidence[];candidates:RepositoryCandidate[];error?:string;cleanupError?:string}
 export interface RunOptions {
- worker?:Worker;qa?:import('./qa').QaPlan;approvedSuiteHash?:string;outputDirectory:string;report:string;agent:RepairAgent;generation:'codex'|'scripted';signal?:AbortSignal;
+ worker?:Worker;qa?:import('./qa').QaPlan;approvedSuiteHash?:string;outputDirectory:string;report:string;agent:RepairAgent;generation:Generation;signal?:AbortSignal;
  onProgress?:(run:RepositoryRun)=>void|Promise<void>;
  onEvaluating?:(id:RepositoryCandidate['id'])=>void;
 }
@@ -112,7 +113,7 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
     await persist();
     const workspace=await copyWorkspace(baseline,join(work,`${candidate.id}-${n}`),signal);
     let proposal:Proposal;
-    try{proposal=await waitForAgent(options.agent,{workspace:workspace.root,attempt:n,strategy:candidate.strategy,report:options.report,feedback,previousDiff,signal,maxDiffBytes:profile.budgets.maxDiffBytes,allowedPaths:profile.allowedPaths,protectedPaths:profile.protectedPaths});}
+    try{proposal=await waitForAgent(options.agent,{candidate:candidate.id,workspace:workspace.root,attempt:n,strategy:candidate.strategy,report:options.report,feedback,previousDiff,signal,maxDiffBytes:profile.budgets.maxDiffBytes,allowedPaths:profile.allowedPaths,protectedPaths:profile.protectedPaths});}
     catch(e){
      usageLost=true;const message=`Repair agent did not complete: ${publicError(e)}`;
      throw signal.aborted?new Inconclusive(message):new CandidateInconclusive(message);

@@ -17,8 +17,10 @@ import type {RepositorySummary} from '@/repository/catalog';
 import { Dialog, REPOSITORY, Status, passedCount, runStatus } from './shared';
 import { WrittenBest } from './written-best';
 import GitHubSetup from './github-setup';
+import type { Duel } from '@/repository/repairers';
+import type { ClaudeAccess } from '@/repository/claude';
 
-type Integrations = { owner: boolean; backend: 'local' | 'sprites'; agent: string; sprites: boolean; model: boolean; github: boolean; githubConnected?: boolean; repository?: string; branch?: string };
+type Integrations = { owner: boolean; backend: 'local' | 'sprites'; agent: string; sprites: boolean; model: boolean; github: boolean; githubConnected?: boolean; repository?: string; branch?: string; codex?: boolean; claude?: ClaudeAccess };
 type Modal = 'new' | 'access' | 'publish';
 
 /** The server answered and said no. Anything else means it could not be reached. */
@@ -209,7 +211,7 @@ export default function Workbench() {
         </>}
       </main>
 
-      {modal === 'new' && <NewRun initialProfile={initialProfile} busy={busy} error={error} cloud={integrations?.backend === 'sprites'} onClose={close} onEdit={() => setError('')} onCreate={(draft, signal) => perform(async () => {
+      {modal === 'new' && <NewRun initialProfile={initialProfile} busy={busy} error={error} cloud={integrations?.backend === 'sprites'} codex={integrations?.codex} claude={integrations?.claude} onClose={close} onEdit={() => setError('')} onCreate={(draft, signal) => perform(async () => {
         try {
           const created = await api('/api/runs', draft, signal);
           if (signal.aborted) return;
@@ -236,10 +238,14 @@ function Score({ label, evaluation, none }: { label: string; evaluation?: Run['b
   return <span className={`score ${evaluation.passed ? 'pass' : 'fail'}`}><span className="score-label">{label} </span>{passedCount(evaluation)} of {evaluation.checks.length}</span>;
 }
 
+const writerAccess = (duel: Duel, claude?: ClaudeAccess) => {
+  const account = claude === 'api-key' ? 'your Anthropic API key' : 'your Claude account';
+  return duel === 'codex' ? 'your Codex account' : duel === 'claude' ? account : account + ' and your Codex account';
+};
 type TestPlan = 'quick' | 'codex' | 'replay' | 'registered' | 'ci';
 type NewRunDraft =
   | { fixture: 'booking'; title: string; report: string }
-  | { profileId: string; title: string; report: string; qa?: 'quick' | 'codex' | 'ci' }
+  | { profileId: string; title: string; report: string; qa?: 'quick' | 'codex' | 'ci'; duel?: Duel }
   | { profileId: string; qa: 'replay' };
 const bookingTitle = 'Two people can book the final seat';
 const bookingReport = 'When two users reserve the last seat at the same time, both bookings succeed. Fix the race, preserve idempotent requests, and keep cancellation and ownership checks working.';
@@ -249,17 +255,20 @@ interface NewRunProps {
   busy: boolean;
   error: string;
   cloud: boolean;
+  codex?: boolean;
+  claude?: ClaudeAccess;
   onClose: () => void;
   onEdit: () => void;
   onCreate: (draft: NewRunDraft, signal: AbortSignal) => void;
 }
 
-function NewRun({ initialProfile,busy, error, cloud, onClose, onEdit, onCreate }: NewRunProps) {
+function NewRun({ initialProfile,busy, error, cloud, codex, claude, onClose, onEdit, onCreate }: NewRunProps) {
   const [title, setTitle] = useState(initialProfile?'Repair repository behavior':bookingTitle);
   const [report, setReport] = useState(initialProfile?'':bookingReport);
   const [profiles,setProfiles]=useState<(RepositorySummary & { memoryCount?: number })[]>([]);
   const [profileId,setProfileId]=useState(initialProfile);
   const [plan, setPlan] = useState<TestPlan>('quick');
+  const [choice, setChoice] = useState<Duel>();
   const [profileError,setProfileError]=useState('');
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -269,6 +278,9 @@ function NewRun({ initialProfile,busy, error, cloud, onClose, onEdit, onCreate }
   const memoryCount = selected?.memoryCount ?? 0;
   const savedCases = memoryCount + (memoryCount === 1 ? ' saved case' : ' saved cases');
   const replay = supportsQA && plan === 'replay' && memoryCount > 0;
+  // Only a server that knows Codex is signed out reports false. Older ones leave it unset.
+  const ready: Record<Duel, boolean> = { codex: codex !== false, 'claude-codex': !!claude && codex !== false, claude: !!claude };
+  const duel = choice ?? (!ready.codex && ready.claude ? 'claude' : 'codex');
   const canCreate = !busy && (!profileId||!!selected) && (replay || !!(title.trim() && report.trim()));
 
   function chooseProfile(id: string) {
@@ -285,7 +297,7 @@ function NewRun({ initialProfile,busy, error, cloud, onClose, onEdit, onCreate }
     if (!profileId) return onCreate({ title, report, fixture: 'booking' }, signal);
     if (replay) return onCreate({ profileId, qa: 'replay' }, signal);
     const qa = plan === 'ci' || (supportsQA && (plan === 'quick' || plan === 'codex')) ? plan : undefined;
-    onCreate({ title, report, profileId, qa }, signal);
+    onCreate({ title, report, profileId, qa, ...(duel === 'codex' ? {} : { duel }) }, signal);
   }
 
   return (
@@ -297,7 +309,7 @@ function NewRun({ initialProfile,busy, error, cloud, onClose, onEdit, onCreate }
             {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
           </select>
         </label>
-        {selected ? <p className="repository-commit">Source commit <code>{selected.revision}</code>. {selected.execution==='sprites'?'Checks send a copy of this commit and the approved suite to disposable Sprite workers. Usage charges may apply.':replay ? 'Checks run locally on this server.' : 'Repairs run locally on this server using your Codex account.'}</p> : <p>This runs on <code>{REPOSITORY}</code>, a sample booking app with a real double-booking bug and made-up users. {cloud ? 'It runs on Fly.io Sprites.' : 'It runs on this computer.'}</p>}
+        {selected ? <p className="repository-commit">Source commit <code>{selected.revision}</code>. {selected.execution==='sprites'?'Checks send a copy of this commit and the approved suite to disposable Sprite workers. Usage charges may apply.':replay ? 'Checks run locally on this server.' : 'Repairs run locally on this server using '+writerAccess(duel, claude)+'.'}</p> : <p>This runs on <code>{REPOSITORY}</code>, a sample booking app with a real double-booking bug and made-up users. {cloud ? 'It runs on Fly.io Sprites.' : 'It runs on this computer.'}</p>}
         {profileError&&<p className="problem">Approved repository profiles could not be loaded. {profileError}</p>}
         {supportsQA && <>
           <label className="field">Test plan
@@ -317,6 +329,18 @@ function NewRun({ initialProfile,busy, error, cloud, onClose, onEdit, onCreate }
           {!replay && memoryCount > 0 && <p>Includes {savedCases} from previously verified fixes.</p>}
         </>}
         {selected&&!supportsQA&&<label className="field"><input type="checkbox" checked={plan==='ci'} disabled={busy} onChange={e=>setPlan(e.target.checked?'ci':'registered')}/> Investigate failing CI</label>}
+        {selected && !replay && <>
+          <label className="field">Who writes the fixes
+            <select aria-label="Who writes the fixes" disabled={busy} value={duel} onChange={e => setChoice(e.target.value as Duel)}>
+              <option value="codex" disabled={!ready.codex}>Codex for both</option>
+              <option value="claude-codex" disabled={!ready['claude-codex']}>Claude vs Codex</option>
+              <option value="claude" disabled={!ready.claude}>Claude for both</option>
+            </select>
+          </label>
+          {duel === 'claude-codex' && <p>Claude writes Fix A and Codex writes Fix B. Both face the same checks.</p>}
+          {claude === false && <p>To use Claude, run <code>claude auth login</code> on this server or set <code>ANTHROPIC_API_KEY</code>.</p>}
+          {!ready.codex && <p>To use Codex, run <code>codex login</code> on this server.</p>}
+        </>}
         {plan==='ci'&&<p>Run the registered project checks {selected?.execution==='sprites'?'on Sprites':'locally'} after approval. Only a failing command starts a repair. Describe the failure below.</p>}
         {!replay && <>
           <IssueIntake key={profileId} profileId={profileId} disabled={busy} onImport={(nextTitle, nextReport) => { onEdit(); setTitle(nextTitle); setReport(nextReport); }} />
@@ -377,6 +401,7 @@ function Connections({ integrations, onAccess, onConfigured }: { integrations?: 
   const rows: { name: string; use: string; ready: boolean; unused?: boolean; setup: ReactNode }[] = [
     { name: 'Fly.io Sprites', use: cloud ? 'Runs each version of the app on its own cloud machine.' : 'Runs happen on this computer instead, without separate machines.', ready: integrations.sprites, unused: !cloud, setup: <>Set <code>SPRITE_TOKEN</code>, or sign in with <code>flyctl</code></> },
     { name: 'AI model', use: codex ? 'Writes the fixes through your signed-in Codex account.' : openai ? 'Writes the fixes through the OpenAI API.' : 'Writes the fixes through the model connector.', ready: integrations.model, setup: codex ? <>Run <code>codex login</code></> : openai ? <>Set <code>OPENAI_API_KEY</code> and <code>PROOF_MODEL</code></> : <>Set <code>PROOF_MODEL_URL</code></> },
+    ...(integrations.owner && integrations.claude !== undefined ? [{ name: 'Claude', use: integrations.claude === 'api-key' ? 'Can write fixes in repository duels through your Anthropic API key. That usage is billed to the key.' : 'Can write fixes in repository duels through your signed-in Claude account.', ready: !!integrations.claude, setup: <>Run <code>claude auth login</code> or set <code>ANTHROPIC_API_KEY</code></> }] : []),
     { name: 'GitHub', use: 'Opens a pull request after you approve a fix.', ready: integrations.github, setup: <>Set <code>PROOF_GITHUB_GATEWAY</code> and <code>PROOF_GITHUB_REPO</code></> },
   ];
   return (

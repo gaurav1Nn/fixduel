@@ -8,6 +8,7 @@ import {ProjectMap} from './project-map';
 import {ACTIVE,Status,Verdict,artifact,seconds,runStatus} from './shared';
 import type {Run} from '@/core/types';
 import {RepositoryReviewPanel,useRepositoryReview} from './repository-review';
+import {duelOf,fixName,writersOf} from '@/repository/repairers';
 import { DuelProgress, DuelResult } from './duel/duel-scene';
 import sceneStyles from './duel/duel-scene.module.css';
 
@@ -37,8 +38,8 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
         <div><dt>Protected files</dt><dd>{repository.protectedPaths.map(path=><code key={path}>{path}</code>)}</dd></div>{!replay&&<div><dt>Checks</dt><dd>{repository.checks.join(' → ')}</dd></div>}
         {!replay&&<div><dt>Repair limit</dt><dd>Up to {repository.budgets.attempts} attempts per strategy</dd></div>}</dl>
       <p className="note">{run.backend==='sprites'?
-        'Disposable Sprite workers run the registered checks on copies of this commit. Usage charges may apply. '+(replay?'No repair calls or publication.':'Codex proposes patches on the coordinator.'):
-        replay?'Local checks on a fresh copy. No model calls, repairs or publication.':'Execution uses owned local processes on this server and the signed-in Codex account. Source files are copied from this commit. Your original checkout stays unchanged.'}</p>
+        'Disposable Sprite workers run the registered checks on copies of this commit. Usage charges may apply. '+(replay?'No repair calls or publication.':writersOf(run)+(duelOf(run)==='claude-codex'?' propose':' proposes')+' patches on the coordinator.'):
+        replay?'Local checks on a fresh copy. No model calls, repairs or publication.':'Execution uses owned local processes on this server, with '+writersOf(run)+' writing the fixes. Source files are copied from this commit. Your original checkout stays unchanged.'}</p>
     </>;
   return <>
     <button className="back" onClick={onBack}>← All duels</button>
@@ -59,7 +60,7 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
     <div id="repository-panel" role="tabpanel" aria-labelledby={'repository-tab-'+tab}>
       {tab==='Overview'&&<>
         {run.status==='awaiting_approval'?<section className="approval"><h2>Review the repository rules</h2><p>{run.report}</p>
-          {isOwner&&!!run.memoryNotes?.length&&<div className="qa-note"><strong>Project memory for both repair strategies</strong><p>These private notes will be sent to Codex as context. Your approved checks still decide the result.</p>
+          {isOwner&&!!run.memoryNotes?.length&&<div className="qa-note"><strong>Project memory for both repair strategies</strong><p>These private notes will be sent to {writersOf(run)} as context. Your approved checks still decide the result.</p>
             <ul>{run.memoryNotes.map((text,i)=><li key={i}>{text}</li>)}</ul>
           </div>}
           {isOwner&&!replay&&<TestPlanNote run={run}/>}<ol className="criteria">{run.criteria.map(rule=><li key={rule}>{rule}</li>)}</ol>
@@ -82,7 +83,7 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
           {replay||run.reason==='not_reproduced'
             ? isOwner&&report&&<a className="button small" href={'/api/runs/'+run.id+'/evidence'}>Download evidence report</a>
             : <><RepositoryReviewPanel run={run} isOwner={!!isOwner} review={review} unavailable={unavailable}/>
-          <div className="fixes">{run.candidates.map(value=>{const metrics=review?.candidates.find(c=>c.id===value.id);return <section className="fix" key={value.id}><h2>Fix {value.id.toUpperCase()} <Status status={value.status}/></h2><p>{value.reasoning||value.error||value.strategy}</p><p>{metrics?.attempts===undefined?'Attempts unavailable':`${metrics.attempts} attempts`} · {metrics?.files===undefined?'Files unavailable':`${metrics.files} files changed`}</p><div className="fix-actions"><button className="link" onClick={()=>{setShown(value.id);setTab('Evidence');}}>See the evidence</button>{value.diff&&<button className="link" onClick={()=>{setShown(value.id);setTab('Changes');}}>See the changes</button>}{isOwner&&run.status==='ready'&&metrics?.verified&&value.id!==run.selectedCandidate&&<button className="button small" disabled={busy} onClick={()=>onSelect(value.id)}>Use fix {value.id.toUpperCase()} instead</button>}</div></section>;})}</div></>}
+          <div className="fixes">{run.candidates.map(value=>{const metrics=review?.candidates.find(c=>c.id===value.id);return <section className="fix" key={value.id}><h2>{fixName(run,value.id)} <Status status={value.status}/></h2><p>{value.reasoning||value.error||value.strategy}</p><p>{metrics?.attempts===undefined?'Attempts unavailable':`${metrics.attempts} attempts`} · {metrics?.files===undefined?'Files unavailable':`${metrics.files} files changed`}</p><div className="fix-actions"><button className="link" onClick={()=>{setShown(value.id);setTab('Evidence');}}>See the evidence</button>{value.diff&&<button className="link" onClick={()=>{setShown(value.id);setTab('Changes');}}>See the changes</button>}{isOwner&&run.status==='ready'&&metrics?.verified&&value.id!==run.selectedCandidate&&<button className="button small" disabled={busy} onClick={()=>onSelect(value.id)}>Use fix {value.id.toUpperCase()} instead</button>}</div></section>;})}</div></>}
         </>}
       </>}
       {tab==='Evidence'&&<>
@@ -91,7 +92,7 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
         <CheckMatrix run={run}/>
         {report?.generation==='scripted'&&<p className="note">Scripted integration test. Proposals and token figures are test data.</p>}
         {report&&<p>Reported tokens {report.usageKnown?report.tokens.toLocaleString():'unknown'}.</p>}
-        {report?.candidates.map(value=><section className="repository-attempts" key={value.id}><h2>Fix {value.id.toUpperCase()}</h2>{value.attempts.length===0?<p>No attempt completed yet.</p>:value.attempts.map(attempt=><article key={attempt.number}><h3>Attempt {attempt.number}</h3><p>{attempt.summary||attempt.error||'Waiting for repair output.'}</p>{attempt.error&&attempt.summary&&<p className="problem">{attempt.error}</p>}
+        {report?.candidates.map(value=><section className="repository-attempts" key={value.id}><h2>{fixName(run,value.id)}</h2>{value.attempts.length===0?<p>No attempt completed yet.</p>:value.attempts.map(attempt=><article key={attempt.number}><h3>Attempt {attempt.number}</h3><p>{attempt.summary||attempt.error||'Waiting for repair output.'}</p>{attempt.error&&attempt.summary&&<p className="problem">{attempt.error}</p>}
           <ul>{attempt.checks.map(check=><li key={check.name}>{check.name} — {check.code===0?'Passed':check.code===null?'Could not complete':'Failed'}{check.durationMs!==undefined&&<> · {seconds(check.durationMs)}</>}{check.code!==0&&(check.stderr||check.stdout)&&<pre>{check.stderr||check.stdout}</pre>}</li>)}</ul>
           {attempt.acceptance&&<p>Acceptance checks {attempt.acceptance.checks.filter(c=>c.passed).length} of {attempt.acceptance.checks.length} passed.</p>}
           {attempt.verification&&<><p>{attempt.verification.passed?'Fresh-copy verification passed':'Fresh-copy verification failed'}</p><ul>{attempt.verificationChecks?.map(check=><li key={check.name}>Independent {check.name} — {check.code===0?'Passed':'Failed'}</li>)}</ul></>}
@@ -99,7 +100,7 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
         {!report&&<p className="empty">Attempt evidence appears after execution starts.</p>}
         {isOwner&&report&&<a className="button" href={artifact(run.id,'repository-report.json')}>Download execution report</a>}
       </>}
-      {tab==='Changes'&&<><div className="picker" role="group" aria-label="Choose a fix">{run.candidates.map(value=><button key={value.id} aria-pressed={shown===value.id} onClick={()=>setShown(value.id)}>Fix {value.id.toUpperCase()}</button>)}</div>{candidate?.diff?<Diff text={candidate.diff}/>:<p className="empty">No independently verified patch is available for this strategy.</p>}{candidate?.patchHash&&<p className="digest">Patch SHA-256 <code>{candidate.patchHash}</code></p>}</>}
+      {tab==='Changes'&&<><div className="picker" role="group" aria-label="Choose a fix">{run.candidates.map(value=><button key={value.id} aria-pressed={shown===value.id} onClick={()=>setShown(value.id)}>{fixName(run,value.id)}</button>)}</div>{candidate?.diff?<Diff text={candidate.diff}/>:<p className="empty">No independently verified patch is available for this strategy.</p>}{candidate?.patchHash&&<p className="digest">Patch SHA-256 <code>{candidate.patchHash}</code></p>}</>}
       {tab==='Activity'&&(events.length?<ol className="activity">{events.map(event=><li key={event.id} className={event.level}><time dateTime={event.at}>{new Date(event.at).toLocaleTimeString()}</time><p>{event.message}</p></li>)}</ol>:<p className="empty">No activity has been recorded.</p>)}
     </div>
   </>;
@@ -109,5 +110,5 @@ function CheckMatrix({run}:{run:Run}){
   const checks=run.baseline?.checks;if(!checks)return null;
   const replay=run.status==='checked'||run.qa?.mode==='replay';
   const candidates=replay?[]:run.candidates;
-  return <figure className="results repository-results"><table><thead><tr><th scope="col">Business check</th><th scope="col">Original</th>{candidates.map(c=><th scope="col" key={c.id}>Fix {c.id.toUpperCase()}</th>)}</tr></thead><tbody>{checks.map(check=><tr key={check.id}><th scope="row">{check.name}</th><td><Verdict passed={check.passed}/></td>{candidates.map(candidate=>{const found=candidate.evaluation?.checks.find(c=>c.id===check.id);return <td key={candidate.id}>{found?<Verdict passed={found.passed}/>:<span>Not verified</span>}</td>;})}</tr>)}</tbody></table><figcaption>{replay?'Results on the registered commit. Saved cases and the registered suite run together.':'Both strategies face the same frozen acceptance suite. A verified repair passes again in a fresh source copy.'}</figcaption></figure>;
+  return <figure className="results repository-results"><table><thead><tr><th scope="col">Business check</th><th scope="col">Original</th>{candidates.map(c=><th scope="col" key={c.id}>{fixName(run,c.id)}</th>)}</tr></thead><tbody>{checks.map(check=><tr key={check.id}><th scope="row">{check.name}</th><td><Verdict passed={check.passed}/></td>{candidates.map(candidate=>{const found=candidate.evaluation?.checks.find(c=>c.id===check.id);return <td key={candidate.id}>{found?<Verdict passed={found.passed}/>:<span>Not verified</span>}</td>;})}</tr>)}</tbody></table><figcaption>{replay?'Results on the registered commit. Saved cases and the registered suite run together.':'Both strategies face the same frozen acceptance suite. A verified repair passes again in a fresh source copy.'}</figcaption></figure>;
 }

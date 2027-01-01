@@ -25,7 +25,7 @@ export function publicRun(run: Run): Run {
     })),
     repository:run.repository?{...run.repository,name:text(run.repository.name),criteria:run.repository.criteria.map(text),github:undefined}:undefined,
     selectedCandidate: run.selectedCandidate, identicalPatches: run.identicalPatches,
-    error: run.error && text(run.error), backend: run.backend, agent: run.agent,
+    error: run.error && text(run.error), backend: run.backend, agent: run.agent, repairers: run.repairers,
     isPublic: true, resources: [], cleanupPending: [], cancelRequested: run.cancelRequested,
   };
 }

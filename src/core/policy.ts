@@ -38,7 +38,7 @@ const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(?:sk-[A-Za-z0-9_\-.:]+|fm2_[A-Za-z0-9_\-.:]+|FlyV1\s+[A-Za-z0-9_\-.:]+)/g, '[redacted]'],
   [/\b(proof_owner=)[^;\s]+/gi, '$1[redacted]'],
 ];
-const SECRET_NAMES = ['PROOF_OWNER_TOKEN', 'OPENAI_API_KEY', 'PROOF_MODEL_API_KEY', 'SPRITE_TOKEN', 'SPRITES_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN'];
+const SECRET_NAMES = ['PROOF_OWNER_TOKEN', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'PROOF_MODEL_API_KEY', 'SPRITE_TOKEN', 'SPRITES_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN'];
 // Redaction can afford to hide ordinary text. Refusing a repository cannot, so these need
 // realistic lengths, plus digits where a prefix also appears in prose, locales or class names.
 const CREDENTIALS = [
