@@ -14,7 +14,11 @@ export interface CommandEvidence {name:string;argv:string[];code:number|null;std
 export interface Attempt {number:number;checks:CommandEvidence[];summary?:string;explanation?:RepairExplanation;durationMs?:number;model?:string;tokens?:number;patchHash?:string;paths?:string[];riskFlags?:string[];acceptance?:Acceptance;verification?:Acceptance;verificationChecks?:CommandEvidence[];error?:string}
 export interface RepositoryCandidate {id:'a'|'b';strategy:string;status:'pending'|'verified'|'failed'|'inconclusive'|'budget_exhausted'|'cancelled';attempts:Attempt[];patchHash?:string;evaluatedPatchHash?:string;artifact?:string;files?:{path:string;content:string;mode?:'100644'|'100755'}[]}
 export interface RepositoryRun {version:1;profileId:string;profileHash:string;revision:string;sourceHash?:string;suiteHash?:string;generation:'codex'|'scripted'|'none';status:'running'|'checked'|'verified'|'failed'|'not_reproduced'|'inconclusive'|'cancelled';report:string;createdAt:string;durationMs:number;tokens:number;usageKnown:boolean;baseline?:Acceptance;baselineCommands?:CommandEvidence[];candidates:RepositoryCandidate[];error?:string;cleanupError?:string}
-export interface RunOptions {worker?:Worker;qa?:import('./qa').QaPlan;approvedSuiteHash?:string;outputDirectory:string;report:string;agent:RepairAgent;generation:'codex'|'scripted';signal?:AbortSignal;onProgress?:(run:RepositoryRun)=>void|Promise<void>}
+export interface RunOptions {
+ worker?:Worker;qa?:import('./qa').QaPlan;approvedSuiteHash?:string;outputDirectory:string;report:string;agent:RepairAgent;generation:'codex'|'scripted';signal?:AbortSignal;
+ onProgress?:(run:RepositoryRun)=>void|Promise<void>;
+ onEvaluating?:(id:RepositoryCandidate['id'])=>void;
+}
 /** Evidence for one candidate is unusable. The other candidate's result still stands. */
 class CandidateInconclusive extends Inconclusive {}
 async function waitForAgent(agent:RepairAgent,input:AgentInput){
@@ -62,6 +66,11 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
   if(qa?.cases.some(c=>c.id==='report-case')&&run.baseline.checks.find(c=>c.id==='report-case')?.passed!==false){
     run.status='not_reproduced';
     run.error='The reported case passed on the original commit. Other failures cannot establish this report. No repair was attempted.';
+    return run;
+  }
+  if(qa?.hunt&&(!qa.hunt.failed.length||qa.hunt.failed.some(id=>!run.baseline?.checks.some(c=>c.id===id&&!c.passed)))){
+    run.status='not_reproduced';
+    run.error='The investigation failures did not all reproduce on the approved commit. No repair was attempted.';
     return run;
   }
   if(qa?.mode==='ci'){
@@ -117,7 +126,9 @@ export async function runRepository(inputProfile:RepoProfile,options:RunOptions)
     if(run.tokens>profile.budgets.maxTokens){candidate.status='budget_exhausted';attempt.error='Reported model usage exceeded the shared token budget.';break;}
     try{
      const applied=await applyDiff(workspace,profile,proposal.diff,signal);Object.assign(attempt,{patchHash:applied.patchHash,paths:applied.paths,riskFlags:applied.riskFlags});previousDiff=applied.diff;
-     const home=await freshHome(`${candidate.id}-${n}`);const measured=await verify(workspace,home,applied.patchHash);attempt.checks=measured.checks;
+     const home=await freshHome(`${candidate.id}-${n}`);
+     options.onEvaluating?.(candidate.id);
+     const measured=await verify(workspace,home,applied.patchHash);attempt.checks=measured.checks;
      if(!measured.result){feedback=JSON.stringify(attempt.checks);attempt.error=options.worker?'Sprite checks failed.':'Local checks failed.';await persist();continue;}
      attempt.acceptance=measured.result;
      if(!attempt.acceptance.passed){feedback=JSON.stringify(attempt.acceptance.checks);attempt.error='External acceptance checks failed.';await persist();continue;}

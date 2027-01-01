@@ -7,7 +7,22 @@ const [root, encoded] = process.argv.slice(2);
 const scenarios = JSON.parse(encoded);
 const load = path => import(pathToFileURL(join(root, path)).href);
 
-async function pricing({kind, cents, quantity}) {
+async function pricing({kind, cents, mills, quantity}) {
+  if (mills !== undefined) {
+    // Match the investigation oracle. Multiply in thousandths of a dollar
+    // before rounding once to cents. The receipt gets the actual charge.
+    const expected = Math.round(mills * quantity / 10) / 100;
+    const observed = (await load('src/price.mjs')).total(mills / 1000, quantity);
+    const total = Number.isFinite(observed) ? observed : 'an invalid charge';
+    const detail = 'Expected $' + expected.toFixed(2) + ', observed ' + total + '.';
+    if (kind === 'charge') return {passed: observed === expected, detail};
+    const label = (await load('src/receipt.mjs')).label(observed);
+    const display = typeof label === 'string' && /^USD -?\d{1,12}(?:\.\d{1,12})?$/.test(label) ? label : 'an invalid amount';
+    return {
+      passed: observed === expected && label === 'USD ' + expected,
+      detail: detail + ' Expected receipt USD ' + expected + ', observed ' + display + '.',
+    };
+  }
   const charge = kind === 'charge';
   const expected = charge ? cents * quantity / 100 : 'USD ' + (cents / 100);
   const observed = charge
@@ -27,14 +42,23 @@ async function booking({kind, count}) {
   const {BookingService} = await load('booking.mjs');
   const service = new BookingService(':memory:');
   try {
-    const cancel = kind === 'cancel';
-    const seat = cancel ? await service.reserve('owner', 'original') : undefined;
-    if (cancel && (seat.status !== 201 || !matchesState(service.state(), 1, seat.booking?.id))) {
+    const cancel = kind === 'cancel', ownership = kind === 'ownership', rebook = kind === 'rebook';
+    const seat = cancel || ownership || rebook ? await service.reserve('owner', 'original') : undefined;
+    if (seat && (seat.status !== 201 || !matchesState(service.state(), 1, seat.booking?.id))) {
+      if (!cancel) throw new Error();
       return {passed:false, detail:'Could not establish one active booking before cancellation.'};
+    }
+    let expectedId = seat?.booking?.id;
+    if (rebook) {
+      const cancelled = await service.cancel('owner', expectedId);
+      const replacement = await service.reserve('new-owner', 'replacement');
+      expectedId = replacement.booking?.id;
+      if (cancelled.status !== 200 || replacement.status !== 201 || !matchesState(service.state(), 1, expectedId)) throw new Error();
     }
     // Wait for every operation, including failing ones, before reading or closing the database.
     const results = await Promise.allSettled(Array.from({length:count}, async (_, i) => {
-      if (cancel) return service.cancel('owner', seat.booking.id);
+      if (ownership) return service.cancel('other-' + i, seat.booking.id);
+      if (cancel || rebook) return service.cancel('owner', seat.booking.id);
       if (kind === 'retry') return service.reserve('owner', 'same');
       return service.reserve('user-' + i, 'request-' + i);
     }));
@@ -43,6 +67,17 @@ async function booking({kind, count}) {
     const state = service.state();
     const detail = 'Observed ' + state.active + ' active, ' + state.available + ' available, capacity '
       + state.capacity + '. Responses: ' + statuses.join(', ') + '.';
+    if (ownership || rebook) {
+      if (statuses.some(status => status === 'error' || status < 100 || status > 599)
+        || !Number.isSafeInteger(state.active) || !Number.isSafeInteger(state.available)) throw new Error();
+      const valid = statuses.every(status => ownership ? status === 403 : [200,404,409].includes(status));
+      const rule = ownership ? 'all cancellations to be denied' : 'the replacement booking to stay active';
+      const occupied = matchesState(state, 1, expectedId);
+      return {
+        passed: valid && occupied,
+        detail: 'Expected ' + rule + '. ' + detail + (occupied ? '' : ' The active booking did not match the expected reservation.'),
+      };
+    }
     if (cancel) {
       const valid = statuses.includes(200) && statuses.every(status => status === 200 || status === 404 || status === 409);
       return {passed:valid && matchesState(state, 0), detail:'Expected one restored seat. ' + detail};
@@ -71,10 +106,13 @@ async function booking({kind, count}) {
 const observations = [];
 for (const scenario of scenarios) {
   try {
-    const run = scenario.kind === 'charge' || scenario.kind === 'receipt' ? pricing : booking;
+    const run = 'mills' in scenario || 'cents' in scenario ? pricing : booking;
     const {passed, detail} = await run(scenario);
     observations.push({passed, detail:detail.slice(0,400)});
   } catch {
+    // Invalid setup or missing evidence from a hunt is inconclusive. It
+    // cannot establish a repeated bug on the changed branch.
+    if ('mills' in scenario || scenario.kind === 'ownership' || scenario.kind === 'rebook') throw new Error('Incomplete investigation replay.');
     observations.push({passed:false, detail:'The application could not complete this scenario.'});
   }
 }

@@ -12,6 +12,7 @@ import {runRepository,type RepairAgent,type RepositoryRun,type Proposal} from '.
 import {createCodexAgent} from './codex';
 import type {Acceptance} from './acceptance';
 import {holdCoordinatorAwake} from '../platform/coordinator';
+import {huntScript,huntRunnerHash} from './hunt-runner';
 import {withQA,scenarioRunner} from './qa';
 
 export interface RepositoryExecutionOptions {spriteApi?:SpriteApi;dataDir?:string;agent?:RepairAgent;executionClaim?:ExecutionClaim;executionLease?:ExecutionLease}
@@ -22,6 +23,7 @@ export async function assertRepositoryConfiguration(run:ReturnType<Store['requir
   const registration=await requireApprovedRepository(run.repository.id);
   if((registration.summary.execution??'local')!==run.backend||(run.repository.execution??'local')!==run.backend)throw new Error('Repository execution backend changed after approval.');
   if(registration.summary.configurationHash!==run.repository.configurationHash||digest(JSON.stringify(registration.profile))!==digest(JSON.stringify(run.repositoryProfile)))throw new Error('Repository configuration changed after intake. Create and approve a new run.');
+  if(run.qa?.hunt&&(run.backend!=='local'||run.qa.hunt.runnerHash!==await huntRunnerHash()||run.qa.hunt.scriptHash!==digest(await huntScript())))throw new Error('The investigation changed. Review a new run.');
   const expected=withQA(registration.summary,run.qa);
   if(expected.suiteHash!==run.repository.suiteHash||(run.qa&&digest(await scenarioRunner())!==run.qa.runnerHash))throw new Error('The approved test plan changed. Review a new run.');
   if(run.approvedCriteriaHash!==criteriaDigest(run.criteria)||JSON.stringify(run.criteria)!==JSON.stringify(expected.criteria))throw new Error('Approve the registered business criteria before execution.');
@@ -34,6 +36,15 @@ export async function executeRepositoryRun(id:string,store:Store,controller:Abor
   const lease=options.executionLease??beginExecution(store,id,controller,options.executionClaim);
   const pendingRepairs=new Set<Promise<Proposal>>();
   let lastStage='';
+  // Show which patch is being checked without publishing an unfinished attempt as evidence.
+  const onEvaluating=(candidateId:'a'|'b')=>{
+    lease.check();
+    store.mutate(id,run=>{
+      if(run.cancelRequested||controller.signal.aborted||run.status!=='repairing')return;
+      const candidate=run.candidates.find(c=>c.id===candidateId);
+      if(candidate)candidate.status='evaluating';
+    });
+  };
   const saveProgress=async(report:RepositoryRun)=>{
     if(!controller.signal.aborted)lease?.check();
     const diffs=new Map<string,string>();
@@ -46,15 +57,17 @@ export async function executeRepositoryRun(id:string,store:Store,controller:Abor
       for(const source of report.candidates){
         const target=run.candidates.find(c=>c.id===source.id)!;
         const attempt=source.attempts.at(-1);
-        target.status=source.status==='verified'?'passed':source.status==='pending'?'pending':source.status==='inconclusive'||source.status==='cancelled'?'error':report.status==='running'?'repairing':'failed';
+        const active=report.status==='running'&&attempt&&attempt.durationMs===undefined&&!attempt.error;
+        target.status=source.status==='verified'?'passed':source.status==='pending'?'pending':source.status==='inconclusive'||source.status==='cancelled'?'error':active?'repairing':'failed';
         target.files=source.files??[];target.diff=diffs.get(source.id)??'';
         target.patchHash=source.patchHash;target.evaluatedPatchHash=source.evaluatedPatchHash;
         target.reasoning=attempt?.summary;target.model=attempt?.model;
         target.tokens=source.attempts.length&&source.attempts.every(a=>Number.isSafeInteger(a.tokens)&&a.tokens!>0)?source.attempts.reduce((sum,a)=>sum+a.tokens!,0):undefined;
         target.durationMs=source.attempts.length&&source.attempts.every(a=>typeof a.durationMs==='number')?source.attempts.reduce((sum,a)=>sum+a.durationMs!,0):undefined;
         target.error=attempt?.error;target.strategy=source.strategy;
-        if(attempt?.verification)target.evaluation=evaluation(attempt.verification,report.createdAt);
-        else if(attempt?.acceptance)target.evaluation=evaluation(attempt.acceptance,report.createdAt);
+        // Earlier attempts remain in the report, not in the current patch's column.
+        const latest=attempt?.verification??attempt?.acceptance;
+        target.evaluation=latest?evaluation(latest,report.createdAt):undefined;
       }
     });
     const stage=report.status+':'+report.candidates.map(c=>`${c.id}/${c.attempts.length}/${c.status}`).join(',');
@@ -76,7 +89,7 @@ export async function executeRepositoryRun(id:string,store:Store,controller:Abor
     };
     if(run.backend==='sprites')await cleanRepositoryWorkers(store,options.spriteApi);
     const worker=run.backend==='sprites'?spriteWorker(store,id,run.repositoryProfile!,options.spriteApi):undefined;
-    const result=await runRepository(run.repositoryProfile!,{worker,qa:run.qa,approvedSuiteHash:run.repository!.suiteHash,outputDirectory:output,report:run.report,signal:controller.signal,generation:options.agent?'scripted':'codex',agent,onProgress:saveProgress});
+    const result=await runRepository(run.repositoryProfile!,{worker,qa:run.qa,approvedSuiteHash:run.repository!.suiteHash,outputDirectory:output,report:run.report,signal:controller.signal,generation:options.agent?'scripted':'codex',agent,onProgress:saveProgress,onEvaluating});
     for(const candidate of result.candidates)if(candidate.artifact)await writeFile(join(artifacts,`candidate-${candidate.id}.patch`),await readFile(join(output,candidate.artifact)));
     await writeFile(join(artifacts,'repository-report.json'),JSON.stringify(result,null,2));
     store.mutate(id,value=>{

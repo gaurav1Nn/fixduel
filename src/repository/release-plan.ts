@@ -109,7 +109,10 @@ export async function releasePlan(run:Run,signal:AbortSignal):Promise<ReleaseAss
     : baseline.some(c=>!c.passed)&&(!run.qa?.cases.some(c=>c.id==='report-case')||baseline.some(c=>c.id==='report-case'&&!c.passed));
   const accepted=(result?:Acceptance)=>!!result?.passed&&result.suiteHash===repo.suiteHash
     &&result.checks.length===baseline.length&&result.checks.every((c,i)=>c.id===baseline[i].id&&c.passed);
-  const business=sameBaseline&&reproduced&&accepted(attempt?.acceptance)&&accepted(attempt?.verification);
+  const hunt=run.qa?.hunt;
+  const repeated=!hunt||hunt.failed.length>0&&hunt.failed.every(id=>baseline.some(c=>c.id===id&&!c.passed))
+    &&hunt.plan.every(input=>baseline.some(c=>c.id===input.id));
+  const business=sameBaseline&&reproduced&&repeated&&accepted(attempt?.acceptance)&&accepted(attempt?.verification);
   check('Business checks',business,baseline.length+' checks passed twice after reproducing a failure.','The original failure or matching results from both checks are incomplete.');
   const commands=(items?:CommandEvidence[])=>items?.length===3&&items.every((c,i)=>c.code===0&&c.name===profile?.checks[i]?.name&&same(c.argv,profile?.checks[i]?.argv));
   const commandPass=commands(attempt?.checks)&&commands(attempt?.verificationChecks);

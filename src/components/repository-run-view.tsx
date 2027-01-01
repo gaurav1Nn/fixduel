@@ -5,9 +5,11 @@ import {TestPlanNote,RegressionMemory,OriginalCI} from './qa-results';
 import {ReleasePlan} from './release-plan';
 import {RepairDraft} from './repair-draft';
 import {ProjectMap} from './project-map';
-import {Status,Verdict,artifact,seconds,runStatus} from './shared';
+import {ACTIVE,Status,Verdict,artifact,seconds,runStatus} from './shared';
 import type {Run} from '@/core/types';
 import {RepositoryReviewPanel,useRepositoryReview} from './repository-review';
+import { DuelProgress, DuelResult } from './duel/duel-scene';
+import sceneStyles from './duel/duel-scene.module.css';
 
 type Props=Parameters<typeof RunView>[0];
 const allTabs=['Overview','Evidence','Changes','Activity'] as const;
@@ -24,23 +26,32 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
   const report=run.repositoryReport;
   const {review,unavailable}=useRepositoryReview(run);
   const selectedVerified=review?.candidates.find(c=>c.id===selected?.id)?.verified===true;
-  const working=['queued','baseline','repairing','evaluating'].includes(run.status);
+  const working = ACTIVE.includes(run.status);
+  const compact = !replay && (working || run.status === 'ready' || run.reason === 'neither_passed');
   function moveTab(event:KeyboardEvent){
     const step=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;
     if(!step)return;event.preventDefault();const next=tabs[(tabs.indexOf(tab)+step+tabs.length)%tabs.length];setTab(next);document.getElementById('repository-tab-'+next)?.focus();
   }
-  return <>
-    <button className="back" onClick={onBack}>← All duels</button>
-    <div className="run-heading"><div><h1>{run.title}</h1><p className="run-meta"><Status status={runStatus(run)}/><span>{repository.name}</span><span>{run.isPublic?'Public':'Private'}</span></p></div>
-      <div className="next-actions">{isOwner&&onTogglePublic&&<button className="button small" disabled={busy} onClick={onTogglePublic}>{run.isPublic?'Make private':'Make public'}</button>}{isOwner&&working&&<button className="button danger" disabled={busy} onClick={onCancel}>Cancel duel</button>}</div>
-    </div>
-    <section className="repository-source" aria-label="Repository source">
+  const source = <>
       <dl className="facts"><div><dt>Source commit</dt><dd><code>{repository.revision}</code></dd></div><div><dt>Editable files</dt><dd>{repository.allowedPaths.join(', ')}</dd></div>
         <div><dt>Protected files</dt><dd>{repository.protectedPaths.map(path=><code key={path}>{path}</code>)}</dd></div>{!replay&&<div><dt>Checks</dt><dd>{repository.checks.join(' → ')}</dd></div>}
         {!replay&&<div><dt>Repair limit</dt><dd>Up to {repository.budgets.attempts} attempts per strategy</dd></div>}</dl>
       <p className="note">{run.backend==='sprites'?
         'Disposable Sprite workers run the registered checks on copies of this commit. Usage charges may apply. '+(replay?'No repair calls or publication.':'Codex proposes patches on the coordinator.'):
         replay?'Local checks on a fresh copy. No model calls, repairs or publication.':'Execution uses owned local processes on this server and the signed-in Codex account. Source files are copied from this commit. Your original checkout stays unchanged.'}</p>
+    </>;
+  return <>
+    <button className="back" onClick={onBack}>← All duels</button>
+    <div className="run-heading"><div><h1>{run.title}</h1><p className="run-meta"><Status status={runStatus(run)}/><span>{repository.name}</span><span>{run.isPublic?'Public':'Private'}</span></p></div>
+      <div className="next-actions">{isOwner&&onTogglePublic&&<button className="button small" disabled={busy} onClick={onTogglePublic}>{run.isPublic?'Make private':'Make public'}</button>}{isOwner&&working&&<button className="button danger" disabled={busy} onClick={onCancel}>Cancel duel</button>}</div>
+    </div>
+    <section className={compact ? sceneStyles.source : 'repository-source'} aria-label="Repository source">
+      {compact ? (
+        <details>
+          <summary>Source and rules <code>{repository.revision.slice(0, 10)}</code></summary>
+          {source}
+        </details>
+      ) : source}
       {isOwner&&<ProjectMap profileId={repository.id} revision={repository.revision}/>}
       {isOwner&&run.repairFrom&&<p><a href={'#/runs/'+encodeURIComponent(run.repairFrom)}>View failed check</a></p>}
     </section>
@@ -55,10 +66,14 @@ export function RepositoryRunView({run,events,busy,isOwner,onBack,onApprove,onCa
           {isOwner?<div className="approval-foot"><label><input type="checkbox" checked={approved} onChange={event=>setApproved(event.target.checked)}/>Yes, these rules are correct</label><button className="button primary" disabled={!approved||busy} onClick={onApprove}>{replay?'Approve and check':'Approve and start'}</button></div>:<p>The owner must approve these rules before execution.</p>}
         </section>:<>
           {run.error&&<p className="problem" role="alert">{run.error}</p>}
-          {working&&<p role="status">{replay?'Checking saved cases on the pinned commit…':run.status==='baseline'?'Reproducing the reported behavior against the pinned commit…':'Repair attempts and verification evidence are being saved as they finish…'}</p>}
-          {run.status==='ready'&&selected&&<div className="next turn"><div><h2>Fix {selected.id.toUpperCase()} {selectedVerified?'passed independent verification':!report&&selected.status==='passed'?'has a saved passing result':'needs verification review'}</h2><p>{!report?'Detailed verification records are unavailable in this view.':'Review the exact changes and checks before publication.'}</p></div><div className="next-actions">{isOwner&&selectedVerified&&<a className="button" href={artifact(run.id,`candidate-${selected.id}.patch`)}>Download patch</a>}{isOwner&&selectedVerified&&repository.github&&<button className="button primary" disabled={busy} onClick={onPublish}>Review &amp; publish</button>}</div></div>}
+          {working && (replay ? <p role="status">Checking saved cases on the pinned commit…</p> : <DuelProgress run={run} />)}
+          {run.status==='ready'&&selected&&<div className="next turn">
+            <div><h2>Fix {selected.id.toUpperCase()} {selectedVerified?'passed independent verification':!report&&selected.status==='passed'?'has a saved passing result':'needs verification review'}</h2><p>{!report?'Detailed verification records are unavailable in this view.':'Review the exact changes and checks before publication.'}</p></div>
+            <DuelResult run={run} review={review} />
+            <div className="next-actions">{isOwner&&selectedVerified&&<a className="button" href={artifact(run.id,`candidate-${selected.id}.patch`)}>Download patch</a>}{isOwner&&selectedVerified&&repository.github&&<button className="button primary" disabled={busy} onClick={onPublish}>Review &amp; publish</button>}</div>
+          </div>}
           {run.status==='published'&&<p className="note">The approved repair was published as a pull request.{isOwner&&run.publishedUrl&&<> <a href={run.publishedUrl} target="_blank" rel="noreferrer">Open pull request</a></>}</p>}
-          {run.reason==='neither_passed'&&<p className="problem">Neither strategy produced a verified repair. No patch can be published.</p>}
+          {run.reason==='neither_passed'&&<div className="next bad"><p>Neither strategy produced a verified repair. No patch can be published.</p><DuelResult run={run} /></div>}
           {isOwner&&<ReleasePlan run={run}/>}
           {isOwner&&run.status==='checked'&&run.baseline?.passed===false&&run.baseline.checks.some(c=>!c.passed)&&
             <RepairDraft runId={run.id} disabled={busy}/>}

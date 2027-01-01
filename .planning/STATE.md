@@ -1,3 +1,11 @@
+---
+gsd_state_version: "1.0"
+status: unknown
+stopped_at: context exhaustion at 81% (2026-12-28)
+last_updated: "2026-12-28T06:57:50.519Z"
+state_head: 8786da60830d6088b9d019b58977347b62efb7c3
+---
+
 # Project state
 
 Updated December 28, 2026.
@@ -23,3 +31,31 @@ The six subsequent local improvements add pricing/receipts alongside booking, at
 Remaining event work is live verification of the new worker integration, current hosted Sprite and connector validation, authorized publication of code and demo, sharing, and submission. Box export, broad platform support and automatic release remain deferred.
 
 December 26 research and ROADMAP.md preserve historical proposals. Current execution is tracked in `docs/superpowers/plans/2026-12-27-repository-dashboard.md` and `docs/superpowers/plans/2026-12-27-local-improvements.md`. Existing uncommitted workspace work is preserved.
+
+## Session
+
+**Last session:** 2026-12-28T06:57:50.513Z
+**Stopped at:** context exhaustion at 81% (2026-12-28)
+**Resume file:** None
+
+## Phase 5 first delivery
+
+The owner authorized building the shared skill, simulation and PR review direction on December 28, 2026. The first working delivery adds the private PR reviews dashboard, immutable imported skill prompts, explicit skill approval, versioned review policies and deterministic evidence scoring. Existing Déjà Bug PR checks now persist assessments for approved policies. Missing audits remain pending and no score or ready verdict is manufactured.
+
+Configuration hashes are captured in new pattern checks. Old checks cannot acquire a new destination or configuration. The watcher rechecks unchanged PR heads when configuration changes. Reports preserve history and mark superseded policy, skill, source and note evidence outdated. Skills are discovered from registered checkout folders or explicitly configured server roots. Discovery imports SKILL.md only and executes no prompt, script or companion reference.
+
+The master execution plan is `docs/PHASE-5-MASTER-PLAN.md`; the current guide is `docs/PHASE-5.md`. Broader durable PR jobs, merged-code reviews, isolated simulation workers, actual audit execution, production-shaped datasets and GitHub reporting remain planned. Existing temporary-directory pattern tests are not an operating system sandbox. No production database access, new model inference, paid worker provisioning, publication or merge occurred in this delivery.
+
+Verification passed the full 341-test suite, a final rerun of all 17 pattern tests including the newly added configuration-change check, 25 skill/policy/review tests, type checking and the production build. The final browser invocation passed all 114 desktop/mobile checks, including the 12 new review cases. Browser invocations now get a fresh database so old urgent assignments do not hide new test assignments. Existing Inbox assertions remain unchanged. Prior workspace edits were preserved.
+
+## Phase 5 isolated execution delivery
+
+The next execution phase is implemented with test-driven development. It adds automatic head/base discovery, immutable proposed-merge snapshots, a durable leased queue, cancellation, bounded recovery/retries, frozen external commands and datasets, repeated baseline/merged execution, mutation result handling and private source-bound reports. Polling remains active during long jobs. Force-push A→B→A observations safely retire obsolete work and can reuse identical completed evidence. Invalid current configuration immediately makes retained execution evidence outdated.
+
+Docker workers run non-root with no outbound networking, read-only inputs/root, restricted privileges, bounded scratch, CPU, memory, swap, processes and time. Cleanup failures persist in SQLite and block fresh workers until recovered. The production launcher resolves relative manifest paths before the packaged server changes its working directory. GitHub polling tests use controlled provider responses; no live GitHub write or production access occurred.
+
+Local setup installed Docker, Colima and Lima, started the dedicated `fixduel` Linux VM and built a pinned worker image containing the installed Node/TypeScript toolchain. A private manifest was generated from both existing approved repository profiles. New local runtime, manifest and shared skill-root settings were appended to `.env.local` without replacing existing values. The VM remains running for local use. Automatic execution still requires per-repository owner opt-in and an approved policy.
+
+Final verification passed 461 tests, all 128 desktop/mobile browser checks, TypeScript checking, the production build and diff checks. Earlier timing failures coincided with a confirmed 715-second macOS idle sleep. Unchanged assertions passed on full reruns with test-process idle-sleep inhibition. Live isolation checks passed, and a synthetic PR workflow used 16 real Docker workers to prove an overcharge regression, verify a correction, detect deliberate mutations, mark prior evidence stale and confirm cleanup. The corrected report remains incomplete for eight unrun categories. No new model inference or paid cloud worker was used.
+
+See `docs/PR-EXECUTION.md`, `docs/evidence/pr-sandbox-live.json` and `docs/evidence/pr-workflow-live.json`. Automatic model-based Codex/Claude audits, companion skill reference execution, actual Clean Fanatics Convex/native dependency integration, generated production-shaped datasets, historical production replay and GitHub report publication remain later milestones.

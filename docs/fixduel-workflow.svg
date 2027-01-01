@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1432" viewBox="0 0 1080 1432" role="img" aria-labelledby="title description">
+  <title id="title">How Fixduel works</title>
+  <desc id="description">Opt-in checks send evidence to the private Inbox. App and pull request findings end at review. Eligible failures and manual reports can become assignments. After owner approval, Fixduel reproduces the bug, tests two independent repairs, and rechecks each passing patch on a clean copy. Eligible verified cases feed future checks. The owner can download a patch or approve opening a GitHub pull request. Merging and deployment are manual.</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; fill: #171611 }
+      .title { font-size: 42px; font-weight: 750; letter-spacing: -1.6px }
+      .head { font-size: 24px; font-weight: 700; letter-spacing: -.5px }
+      .copy { font-size: 19px; fill: #4e493f }
+      .label { font: bold 16px Menlo, Consolas, monospace; letter-spacing: 1.2px }
+      .mid { text-anchor: middle }
+      .white { fill: #fffdf7 }
+      .muted { fill: #5d584e }
+      .card { fill: #fffdf7; stroke: #28261f; stroke-width: 1.8 }
+      .note { fill: #eae4d6; stroke: #b7ad99; stroke-width: 1.5 }
+      .owner { fill: #f9dbc6; stroke: #bd4414; stroke-width: 2 }
+      .line, .arrow, .loop, .glyph { fill: none; stroke: #27251f; stroke-width: 2.5; stroke-linejoin: round }
+      .arrow { marker-end: url(#arrow) }
+      .loop { stroke: #176043; stroke-dasharray: 6 6; marker-end: url(#return) }
+      .glyph { stroke-linecap: round }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#27251f"/>
+    </marker>
+    <marker id="return" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#176043"/>
+    </marker>
+    <path id="diamond" d="M0-9 9 0 0 9-9 0Z" fill="#c44816"/>
+  </defs>
+  <rect width="1080" height="1432" fill="#f3eee3"/>
+  <path d="M46 36h17v42H46z" fill="#d9541e"/>
+  <path d="M69 51h15v27H69z" fill="#111"/>
+  <text x="106" y="72" class="title">How Fixduel works</text>
+  <use href="#diamond" x="827" y="59"/>
+  <text x="848" y="65" class="label">OWNER APPROVAL</text>
+  <path d="M46 102H1034" stroke="#b7ad99" stroke-width="1.5"/>
+
+  <!-- Three independently enabled inputs to the private Inbox. -->
+  <text x="46" y="140" class="label muted">01 / OPT-IN CHECKS</text>
+  <rect class="card" x="46" y="161" width="312" height="122" rx="8"/>
+  <g class="glyph" transform="translate(68 182)">
+    <circle cx="12" cy="12" r="11"/><path d="M12 5v8l5 3"/>
+  </g>
+  <text x="105" y="202" class="head">Investigations</text>
+  <text x="68" y="237" class="copy">Run each case twice on</text>
+  <text x="68" y="261" class="copy">the same pinned commit.</text>
+
+  <rect class="card" x="384" y="161" width="312" height="122" rx="8"/>
+  <g class="glyph" transform="translate(406 182)">
+    <circle cx="4" cy="4" r="3"/><circle cx="4" cy="21" r="3"/><circle cx="21" cy="21" r="3"/>
+    <path d="M4 7v11M21 18v-8q0-6-6-6h-3m4-4-4 4 4 4"/>
+  </g>
+  <text x="444" y="202" class="head">Pull requests</text>
+  <text x="406" y="237" class="copy">Compare the base with the</text>
+  <text x="406" y="261" class="copy">proposed merge in Docker.</text>
+
+  <rect class="card" x="722" y="161" width="312" height="122" rx="8"/>
+  <g class="glyph" transform="translate(744 182)">
+    <circle cx="12" cy="12" r="6"/><path d="M0 12h6m12 0h6M12 0v3m0 18v3"/>
+  </g>
+  <text x="782" y="202" class="head">Commit monitor</text>
+  <text x="744" y="237" class="copy">Replay saved cases on each</text>
+  <text x="744" y="261" class="copy">new approved revision.</text>
+
+  <path class="line" d="M202 284v20h676v-20"/>
+  <path class="arrow" d="M540 284v41"/>
+  <rect x="46" y="326" width="988" height="76" rx="8" fill="#191813"/>
+  <path d="M70 373v-9l6-13h19l6 13v9H70Zm0-10h10l3 4h5l3-4h10" fill="none" stroke="#f3eee3" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="118" y="373" class="head white">Private Inbox</text>
+  <text x="342" y="371" class="copy white">Inspect failures, passing checks and gaps in the evidence.</text>
+
+  <path class="arrow" d="M202 402v39"/>
+  <path class="arrow" d="M540 402v39"/>
+  <rect class="note" x="46" y="443" width="312" height="120" rx="8"/>
+  <text x="68" y="482" class="head">Review only</text>
+  <text x="68" y="517" class="copy">Clean Fanatics and PR</text>
+  <text x="68" y="541" class="copy">findings stop here.</text>
+  <rect class="card" x="384" y="443" width="312" height="120" rx="8"/>
+  <text x="406" y="482" class="head">Draft a repair</text>
+  <text x="406" y="517" class="copy">Start from an eligible failure</text>
+  <text x="406" y="541" class="copy">or a manual report.</text>
+  <path class="arrow" d="M722 503h-24"/>
+  <rect class="card" x="722" y="443" width="312" height="120" rx="8"/>
+  <text x="744" y="482" class="head">Manual report</text>
+  <text x="744" y="517" class="copy">Type, dictate or import</text>
+  <text x="744" y="541" class="copy">a GitHub issue.</text>
+
+  <!-- A repair may start only after the owner approves its scope. -->
+  <path class="arrow" d="M540 564v37"/>
+  <text x="46" y="644" class="label muted">02 / REPAIR</text>
+  <rect class="owner" x="306" y="603" width="468" height="68" rx="8"/>
+  <use href="#diamond" x="350" y="637"/>
+  <text class="head" x="374" y="645">Approve the rules and start</text>
+  <path class="arrow" d="M540 672v36"/>
+  <rect class="card" x="306" y="710" width="468" height="80" rx="8"/>
+  <text class="head mid" x="540" y="744">Can Fixduel reproduce the bug?</text>
+  <text class="copy mid" x="540" y="772">Test the approved commit first.</text>
+  <path class="arrow" d="M775 750h61"/>
+  <text x="791" y="737" class="label muted">NO</text>
+  <text x="853" y="744" class="head">Stop</text>
+  <text x="853" y="772" class="copy">Keep the report.</text>
+  <text x="555" y="813" class="label muted">YES</text>
+  <path class="line" d="M540 791v32"/>
+  <path class="arrow" d="M540 823H309v23"/>
+  <path class="arrow" d="M540 823h231v23"/>
+  <rect class="card" x="96" y="848" width="426" height="88" rx="8"/>
+  <text class="head mid" x="309" y="885">Fix A</text>
+  <text class="copy mid" x="309" y="914">Make the smallest targeted change.</text>
+  <rect class="card" x="558" y="848" width="426" height="88" rx="8"/>
+  <text class="head mid" x="771" y="885">Fix B</text>
+  <text class="copy mid" x="771" y="914">Address the underlying business rule.</text>
+  <path class="line" d="M309 937v19h462v-19"/>
+  <path class="arrow" d="M540 956v20"/>
+  <rect class="card" x="151" y="978" width="778" height="92" rx="8"/>
+  <text class="head mid" x="540" y="1015">Verify each candidate independently</text>
+  <text class="copy mid" x="540" y="1045">Run the checks, then retest each passing patch on a clean copy.</text>
+
+  <path class="arrow" d="M540 1071v39"/>
+  <rect class="card" x="365" y="1112" width="350" height="106" rx="8"/>
+  <text class="head mid" x="540" y="1155">Any verified patches?</text>
+  <text class="copy mid" x="540" y="1187">One or both can qualify.</text>
+  <path class="arrow" d="M364 1165h-75"/>
+  <text x="313" y="1152" class="label muted">NO</text>
+  <text x="46" y="1155" class="head">Hold the release</text>
+  <text x="46" y="1186" class="copy">Review failed checks.</text>
+  <path class="loop" d="M716 1165h45"/>
+  <rect x="763" y="1112" width="271" height="106" rx="8" fill="#e3eddf" stroke="#176043" stroke-width="1.8"/>
+  <text x="783" y="1149" class="head">Save eligible tests</text>
+  <text x="783" y="1179" class="copy">Replay them on future</text>
+  <text x="783" y="1202" class="copy">revisions and PRs.</text>
+  <path class="loop" d="M1035 1165h22V222h-21"/>
+
+  <!-- A verified patch can be downloaded without publishing. -->
+  <path class="arrow" d="M540 1219v37"/>
+  <text x="554" y="1243" class="label muted">YES</text>
+  <text x="46" y="1295" class="label muted">03 / RELEASE</text>
+  <text class="head mid" x="540" y="1295">Review and select a verified patch</text>
+  <path class="line" d="M540 1308v12"/>
+  <path class="arrow" d="M540 1320H246v18"/>
+  <path class="arrow" d="M540 1320h216v18"/>
+  <rect class="card" x="46" y="1340" width="400" height="70" rx="8"/>
+  <text class="head mid" x="246" y="1383">Download the patch</text>
+  <rect class="owner" x="478" y="1340" width="556" height="70" rx="8"/>
+  <use href="#diamond" x="510" y="1375"/>
+  <text class="head" x="534" y="1370">Approve patch and destination</text>
+  <text class="copy" x="534" y="1396">Open a GitHub PR. Merge and deploy manually.</text>
+</svg>

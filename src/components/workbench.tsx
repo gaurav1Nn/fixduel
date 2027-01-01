@@ -5,7 +5,10 @@ import type { Run, RunEvent } from '@/core/types';
 import { RepairDemo } from './demo/repair-demo';
 import { Challenge } from './demo/challenge';
 import {Inbox} from './inbox';
+import {useBriefing} from './briefing';
 import {Usage} from './usage';
+import {BugPatterns} from './bug-patterns';
+import {PrReviews} from './pr-reviews';
 import {VoiceInput} from './voice-input';
 import { IssueIntake } from './issue-intake';
 import { RunView } from './run-view';
@@ -30,7 +33,7 @@ async function api(path: string, body?: unknown, signal?: AbortSignal) {
 // Each run has its own address (#/runs/<id>), so refresh, Back and shared links work.
 const readRoute = () => {
   const [page, id] = window.location.hash.replace(/^#\/?/, '').split('/');
-  return { page: page === 'connections'||page==='inbox'||page==='usage' ? page : 'runs', id: page === 'runs' ? id : undefined };
+  return { page: page === 'connections'||page==='inbox'||page==='usage'||page==='patterns'||page==='reviews' ? page : 'runs', id: page === 'runs' ? id : undefined };
 };
 const go = (path: string) => { window.location.hash = `/${path}`; };
 const INTRO_KEY = 'proof-intro-hidden';
@@ -101,6 +104,7 @@ export default function Workbench() {
   const act = (action: string, extra: Record<string, unknown> = {}) => api(`/api/runs/${route.id}/action`, { action, ...extra });
   const setIntro = (hidden: boolean) => { setIntroHidden(hidden); localStorage.setItem(INTRO_KEY, hidden ? '1' : '0'); };
 
+  const briefing=useBriefing(!!integrations?.owner,route.page==='inbox');
   const visitor = !!integrations && !integrations.owner;
   const run = route.id && detail?.run.id === route.id ? detail.run : undefined;
   const newRun = () => { setInitialProfile(''); setError(''); setModal(visitor ? 'access' : 'new'); };
@@ -114,7 +118,10 @@ export default function Workbench() {
         <a className="wordmark" href="#/">Fixduel</a>
         <nav aria-label="Main">
           <a href="#/" aria-current={route.page === 'runs' ? 'page' : undefined}>Duels</a>
-          {integrations?.owner&&<a href="#/inbox" aria-current={route.page==='inbox'?'page':undefined}>Inbox</a>}
+          {integrations?.owner&&<a href="#/inbox" aria-current={route.page==='inbox'?'page':undefined}>Inbox{briefing.attention>0&&<span aria-hidden className="inbox-count"
+            title={briefing.attention===1?'1 report needs attention':briefing.attention+' reports need attention'}>{briefing.attention}</span>}</a>}
+          {integrations?.owner&&<a href="#/patterns" aria-current={route.page==='patterns'?'page':undefined}>Déjà Bug</a>}
+          {integrations?.owner&&<a href="#/reviews" aria-current={route.page==='reviews'?'page':undefined}>PR reviews</a>}
           {integrations?.owner&&<a href="#/usage" aria-current={route.page==='usage'?'page':undefined}>Usage</a>}
           <a href="#/connections" aria-current={route.page === 'connections' ? 'page' : undefined}>Connections</a>
         </nav>
@@ -134,11 +141,15 @@ export default function Workbench() {
 
       <main>
         {run?.status==='awaiting_approval'&&run.blocker&&integrations?.owner&&<p role="status" className="problem">Blocked · {run.blocker} <a href="#/inbox">Manage in inbox</a></p>}
-        {route.page==='usage'?(!integrations?<p>Loading usage…</p>:visitor?
+        {route.page==='reviews'?(!integrations?<p>Loading PR reviews…</p>:visitor?
+          <button className="button" onClick={()=>setModal('access')}>Sign in to view PR reviews</button>:<PrReviews/>)
+        : route.page==='patterns'?(!integrations?<p>Loading bug patterns…</p>:visitor?
+          <button className="button" onClick={()=>setModal('access')}>Sign in to view bug patterns</button>:<BugPatterns/>)
+        : route.page==='usage'?(!integrations?<p>Loading usage…</p>:visitor?
           <button className="button" onClick={()=>setModal('access')}>Sign in to view usage</button>:<Usage/>)
         : route.page==='inbox' ? (!integrations?<p>Loading inbox…</p>:visitor?
           <button className="button" onClick={()=>setModal('access')}>Sign in to view inbox</button>:
-          <Inbox onAssign={id=>{setInitialProfile(id);setError('');setModal('new');}}/>)
+          <Inbox briefing={briefing} onAssign={id=>{setInitialProfile(id);setError('');setModal('new');}}/>)
         : route.page === 'connections' ? <Connections integrations={integrations} onAccess={() => setModal('access')} onConfigured={() => void refresh()} /> : route.id ? (run
           ? <DetailView
               key={run.id}

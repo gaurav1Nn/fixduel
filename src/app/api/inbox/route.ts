@@ -2,6 +2,7 @@ import {body,fail,requireOwner} from '@/core/http';
 import {getStore} from '@/core/store';
 import {ensureRecovered} from '@/core/orchestrator';
 import {inboxItems,triage} from '@/core/inbox';
+import {patternWarnings} from '@/repository/bug-patterns';
 import {configureMonitor,checkMonitors,monitorList} from '@/repository/monitor';
 
 export const runtime='nodejs';
@@ -13,7 +14,7 @@ export async function GET(request:Request){
     const store=getStore();ensureRecovered(store);
     const items=inboxItems(store);
     try{
-      return Response.json({items,watches:await monitorList(store)},{headers});
+      return Response.json({items,watches:await monitorList(store),warnings:await patternWarnings(store)},{headers});
     }catch{
       // A missing checkout must not strand assignments or prevent disabling a watch.
       return Response.json({items,catalogError:true,watches:store.monitors().map(({id,lastRun})=>({id,lastRun,state:'paused'}))},{headers});

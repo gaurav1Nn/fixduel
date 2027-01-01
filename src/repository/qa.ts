@@ -3,20 +3,28 @@ import {resolve} from 'node:path';
 import {digest} from '../core/policy';
 import type {Store} from '../core/store';
 import type {ApprovedRepository,RepositorySummary} from './catalog';
+import type {HuntInput} from './hunt-runner';
 import {parseScenario,planQA,type QaDraft,type Scenario,type ScenarioDomain} from './qa-planner';
 
+// These additional inputs can come only from a verified investigation repair.
+// The QA planner and report parser continue to accept the original scenarios.
+export type ReplayInput=Scenario
+  | {kind:'charge'|'checkout';mills:number;quantity:number}
+  | {kind:'rebook'|'ownership';count:number};
 export interface QaCase {
   id:string;
   name:string;
-  input:Scenario;
+  input:ReplayInput;
   sourceRun?:string;
   sourceRevision?:string;
+  sourceCandidate?:'a'|'b';
 }
 export interface QaPlan {
   mode:'codex'|'quick'|'memory'|'replay'|'ci';
   tokens:number;
   runnerHash:string;
   cases:QaCase[];
+  hunt?:{id:string;seed:number;plan:HuntInput[];scriptHash:string;runnerHash:string;failed:string[]};
 }
 
 export function domainFor(id:string):ScenarioDomain|undefined {
@@ -29,12 +37,18 @@ export const qaSuiteHash=(base:string,plan?:QaPlan)=>plan?digest(JSON.stringify(
 export function withQA(summary:RepositorySummary,plan?:QaPlan):RepositorySummary {
   if(!plan)return summary;
   const criteria=[...summary.criteria,...plan.cases.map(c=>c.name)];
+  if(plan.hunt)criteria.push(...plan.hunt.plan.map(c=>'Investigation · '+c.name));
   if(plan.mode==='replay')criteria.push('Run checks only. Do not attempt repairs or publish changes.');
   if(plan.mode==='ci')criteria.push('Reproduce a failing local CI command before attempting repairs. All three project commands and all business checks must pass twice.');
   return {...summary,criteria,suiteHash:qaSuiteHash(summary.suiteHash,plan)};
 }
 
-function description(input:Scenario) {
+function description(input:ReplayInput) {
+  if('mills' in input){
+    const unit=(input.mills/1000).toFixed(input.mills%10?3:2);
+    const total=(Math.round(input.mills*input.quantity/10)/100).toFixed(2);
+    return input.quantity+' × $'+unit+' must cost $'+total+(input.kind==='checkout'?' and the receipt must match.':'.');
+  }
   if('cents' in input){
     const dollars=(input.cents/100).toFixed(2);
     return input.kind==='receipt'
@@ -43,6 +57,8 @@ function description(input:Scenario) {
   }
   if(input.kind==='race')return input.count+' simultaneous customers can book the last seat only once.';
   if(input.kind==='retry')return input.count+' simultaneous retries must return the same booking.';
+  if(input.kind==='ownership')return input.count+' other users must be unable to cancel the booking.';
+  if(input.kind==='rebook')return input.count+' delayed cancellations must preserve the replacement booking.';
   return input.count+' simultaneous cancellations must restore exactly one seat.';
 }
 
@@ -73,25 +89,52 @@ function quickDraft(domain:ScenarioDomain,report:string):QaDraft {
   return {primary,challenges,tokens:0};
 }
 
-/** Reuse primary failures that passed independent verification in a prior completed run. */
+// Retain numeric inputs only. Canonicalize equivalent cases so a later
+// customer report of the exact same defect does not run a second copy.
+function replayInput(domain:ScenarioDomain,item:HuntInput):ReplayInput|undefined{
+  if('mills' in item){
+    const {kind,mills,quantity}=item;
+    if(domain!=='pricing'||item.id!==`hunt-${kind}-${mills}-${quantity}`
+      ||!Number.isSafeInteger(mills)||mills<0||mills>10_000_000
+      ||!Number.isSafeInteger(quantity)||quantity<0||quantity>1000)return;
+    if(kind==='checkout'||kind==='charge'&&mills%10!==0)return {kind,mills,quantity};
+    if(kind==='charge'||kind==='receipt'&&quantity===1&&mills%10===0)return {kind,cents:mills/10,quantity};
+  }else{
+    const {kind,count}=item;
+    if(domain==='booking'&&item.id===`hunt-${kind}-${count}`&&Number.isSafeInteger(count)&&count>=2&&count<=8
+      &&['race','retry','rebook','ownership'].includes(kind))return {kind,count};
+  }
+}
+
+/** Learn only reported or confirmed failures that the exact patch independently fixed. */
 export function regressionMemory(store:Store,registration:ApprovedRepository):QaCase[]{
   const domain=domainFor(registration.profile.id);
   if(!domain)return [];
   const found=new Map<string,QaCase>();
   for(const run of store.verifiedHistory(registration.profile)){
-    const primary=run.qa?.cases.find(c=>c.id==='report-case');
-    if(!primary||run.baseline?.checks.find(c=>c.id===primary.id)?.passed!==false)continue;
-    const verified=run.candidates.some(c=>{
+    if(!run.qa||!run.repository||run.baseline?.suiteHash!==run.repository.suiteHash)continue;
+    const hunt=run.qa.hunt;
+    const targets=hunt?hunt.plan.filter(item=>hunt.failed.includes(item.id)).map(item=>({id:item.id,input:replayInput(domain,item)}))
+      :run.qa.cases.filter(item=>item.id==='report-case').map(item=>({id:item.id,input:parseScenario(domain,item.input)}));
+    const verified=run.candidates.flatMap(c=>{
       const record=run.repositoryReport?.candidates.find(r=>r.id===c.id);
-      const result=record?.attempts.at(-1)?.verification;
-      return c.status==='passed'&&record?.status==='verified'&&!!c.diff&&c.patchHash===digest(c.diff)
-        &&c.patchHash===c.evaluatedPatchHash&&c.patchHash===record.evaluatedPatchHash
-        &&result?.passed&&result.suiteHash===run.repository?.suiteHash&&result.checks.some(v=>v.id===primary.id&&v.passed);
+      const attempt=record?.attempts.at(-1),result=attempt?.verification;
+      if(c.status!=='passed'||record?.status!=='verified'||!c.diff||c.patchHash!==digest(c.diff)
+        ||c.patchHash!==c.evaluatedPatchHash||c.patchHash!==record.evaluatedPatchHash
+        ||c.patchHash!==record.patchHash||c.patchHash!==attempt?.patchHash
+        ||!result?.passed||result.suiteHash!==run.repository?.suiteHash)return [];
+      return [{id:c.id,checks:result.checks}];
     });
-    if(!verified)continue;
-    const input=parseScenario(domain,primary.input),key=JSON.stringify(input);
-    if(!found.has(key))found.set(key,{id:'memory-'+digest(key).slice(0,16),input,name:'Regression · '+description(input),sourceRun:run.id,sourceRevision:run.repository!.revision});
-    if(found.size===12)break;
+    for(const {id,input} of targets){
+      if(!input||run.baseline.checks.find(c=>c.id===id)?.passed!==false)continue;
+      const fixes=verified.filter(c=>c.checks.some(check=>check.id===id&&check.passed));
+      const fix=fixes.find(c=>c.id===run.selectedCandidate)??fixes[0];
+      if(!fix)continue;
+      const key=JSON.stringify(input);
+      if(!found.has(key))found.set(key,{id:'memory-'+digest(key).slice(0,16),input,name:'Regression · '+description(input),
+        sourceRun:run.id,sourceRevision:run.repository.revision,sourceCandidate:fix.id});
+      if(found.size===12)return [...found.values()];
+    }
   }
   return [...found.values()];
 }

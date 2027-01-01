@@ -59,6 +59,45 @@ test('dashboard execution records two-file repairs, attempts and independent ver
   }finally{await f.close();}
 });
 
+test('only the patch under test is evaluating, including retries and fresh-copy verification',async()=>{
+  const f=await setup();try{
+    // Read the live dashboard from inside each check, without racing a polling timer.
+    f.profile.budgets.attempts=2;
+    f.profile.checks[0].argv=[process.execPath,'-e',`
+      const db=new (require('node:sqlite').DatabaseSync)(process.argv[1],{readOnly:true});
+      const run=JSON.parse(db.prepare('SELECT data FROM runs').get().data);
+      console.log(run.status,...run.candidates.map(c=>c.status));
+      db.close();
+    `,f.store.path];
+    await writeFile(f.file,JSON.stringify(f.profile));
+    const [registration]=await approvedRepositories();
+    const run=f.store.createRepository({title:'Check each fix',report:'Fix quantity and receipts.'},registration);
+    f.store.approve(run.id,run.criteria);f.store.queue(run.id);
+    const writing:string[][]=[];
+    const resultsDuringRepair:(boolean|undefined)[]=[];
+    const partial=twoFileDiff.slice(0,twoFileDiff.indexOf('diff --git a/src/receipt'));
+    await executeRepositoryRun(run.id,f.store,new AbortController(),{
+      dataDir:join(f.root,'data'),agent:async()=>{
+        const candidates=f.store.require(run.id).candidates;
+        writing.push(candidates.map(c=>c.status));
+        resultsDuringRepair.push(candidates[0].evaluation?.passed);
+        return {diff:writing.length<=2?partial:twoFileDiff,summary:'Scripted repair',tokens:10,model:'fixture'};
+      },
+    });
+    const saved=f.store.require(run.id);
+    assert.equal(saved.status,'ready',saved.error);
+    const [a,b]=saved.repositoryReport!.candidates;
+    assert.deepEqual(a.attempts.map(t=>t.checks[0].stdout.trim()),['repairing evaluating pending','repairing evaluating pending']);
+    assert.deepEqual(writing,[['repairing','pending'],['repairing','pending'],['failed','repairing']]);
+    // The first failure stays in Evidence, but does not become the second attempt's verdict.
+    assert.equal(a.attempts[0].acceptance?.passed,false);
+    assert.deepEqual(resultsDuringRepair,[undefined,undefined,false]);
+    assert.equal(b.attempts[0].checks[0].stdout.trim(),'repairing failed evaluating');
+    assert.equal(b.attempts[0].verificationChecks?.[0].stdout.trim(),'repairing failed evaluating');
+    assert.deepEqual(saved.candidates.map(c=>c.status),['failed','passed']);
+  }finally{await f.close();}
+});
+
 test('changing an approved profile before execution prevents any repair call',async()=>{
   const f=await setup();try{
     const [registration]=await approvedRepositories();

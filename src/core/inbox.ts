@@ -14,6 +14,7 @@ export function inboxItem(run:Run){
     id:run.id,title:run.title,status,lane,priority:run.priority??'normal',blocker:run.blocker,
     at:run.statusAt??run.updatedAt,profileId:run.repository?.id,repository:run.repository?.name,
     revision:run.repository?.revision,monitored:run.monitored,reason:run.reason,
+    updatedAt:run.updatedAt,selectedCandidate:run.selectedCandidate,
     failingCheck:status==='checked'?failure?.name:undefined,
     passed:run.baseline?.checks.filter(c=>c.passed).length,total:run.baseline?.checks.length,
   };

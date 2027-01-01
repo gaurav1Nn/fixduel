@@ -52,6 +52,17 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL,at TEXT NOT NULL,stage TEXT NOT NULL,message TEXT NOT NULL,level TEXT NOT NULL);');
   }
+  // Synchronous coordinator operations sometimes need to bind an evidence
+  // record and a new assignment in the same SQLite commit.
+  transaction<T>(work:(db:DatabaseSync)=>T):T{
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      const result=work(this.db);
+      if(result instanceof Promise)throw new Error('A store transaction must be synchronous.');
+      this.db.exec('COMMIT');
+      return result;
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
   private claims():ClaimRow[]{
     return this.db.prepare('SELECT run_id,token,pid,host,expires_at,identity FROM execution_claims').all() as unknown as ClaimRow[];
   }
@@ -165,7 +176,8 @@ export class Store {
     const rows=this.db.prepare(`SELECT data FROM runs
       WHERE json_extract(data,'$.repository.id') = ?
         AND json_extract(data,'$.repositoryProfile.repository.path') = ?
-        AND json_extract(data,'$.qa.mode') IN ('quick','codex')
+        AND (json_extract(data,'$.qa.mode') IN ('quick','codex')
+          OR (json_extract(data,'$.qa.mode')='memory' AND json_type(data,'$.qa.hunt')='object'))
         AND json_extract(data,'$.status') IN ('ready','published')
       ORDER BY rowid DESC`).iterate(profile.id,profile.repository.path);
     for(const row of rows)yield hydrate(String(row.data));

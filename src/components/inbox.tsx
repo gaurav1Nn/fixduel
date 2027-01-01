@@ -5,12 +5,15 @@ import {Activity,ArrowUpRight,ChevronDown,Plus} from 'lucide-react';
 import {standup,type InboxItem,type Lane} from '@/core/inbox';
 import type {RepositorySummary} from '@/repository/catalog';
 import type {Watch} from '@/repository/monitor';
+import type {PullWarning} from '@/repository/bug-pattern-types';
 import type {Priority} from '@/core/types';
+import type {ReleaseAssessment} from '@/repository/release-plan';
+import {Briefing,Schedule,type useBriefing} from './briefing';
 import {TeamMemory} from './team-memory';
 import {RepairDraft} from './repair-draft';
 import styles from './inbox.module.css';
 
-type Snapshot={items:InboxItem[];watches:Watch[];catalogError?:boolean};
+type Snapshot={items:InboxItem[];watches:Watch[];warnings?:PullWarning[];catalogError?:boolean};
 type Change=(fields:object)=>Promise<boolean>;
 const lanes:Record<Lane,string>={attention:'Needs attention',approval:'Needs approval',review:'Review fix',blocked:'Blocked',working:'In progress',closed:'Closed'};
 const priorities:Record<Priority,string>={urgent:'Urgent',normal:'Normal',low:'Low'};
@@ -42,6 +45,32 @@ function Standup({items}:{items:InboxItem[]}){
   </section>;
 }
 
+function ReleaseSummary({item}:{item:InboxItem}){
+  const [assessment,setAssessment]=useState<ReleaseAssessment|null>();
+  const {id,updatedAt,revision,selectedCandidate}=item;
+  useEffect(()=>{
+    const request=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    const check=async()=>{
+      try{
+        const response=await fetch('/api/runs/'+encodeURIComponent(id)+'/release-plan',{signal:request.signal,cache:'no-store'});
+        if(!response.ok)throw new Error();
+        const plan:ReleaseAssessment=await response.json();
+        if(plan.runId!==id||plan.updatedAt!==updatedAt||plan.revision!==revision||plan.candidate!==selectedCandidate||!Array.isArray(plan.checks))throw new Error();
+        if(!request.signal.aborted)setAssessment(plan);
+      }catch{if(!request.signal.aborted)setAssessment(null);}
+      if(!request.signal.aborted)timer=setTimeout(check,60000);
+    };
+    void check();
+    return()=>{request.abort();clearTimeout(timer);};
+  },[id,updatedAt,revision,selectedCandidate]);
+  if(assessment===undefined)return <p>Checking release readiness…</p>;
+  if(!assessment)return <p>Release evidence unavailable. Open the repair to review it.</p>;
+  return <p>{assessment.readyForReview&&assessment.checks.every(c=>c.passed)
+    ?assessment.checks.length+' release checks passed · Ready for owner review'
+    :'Release on hold · '+assessment.checks.filter(c=>!c.passed).map(c=>c.label).join(', ')}</p>;
+}
+
 function Assignment({item,change,busy}:{item:InboxItem;change:Change;busy:boolean}){
   const [editing,setEditing]=useState(false);
   const [priority,setPriority]=useState(item.priority);
@@ -51,6 +80,7 @@ function Assignment({item,change,busy}:{item:InboxItem;change:Change;busy:boolea
       <div>
         <span className={styles.meta}>{item.repository||'Booking demo'}{item.revision&&<> · <code>{item.revision.slice(0,9)}</code></>}</span>
         <a className={styles.title} href={'#/runs/'+item.id}>{item.title}<ArrowUpRight size={15} aria-hidden/></a>
+        {item.lane==='review'&&item.profileId&&item.selectedCandidate&&<ReleaseSummary key={item.updatedAt+item.selectedCandidate} item={item}/>}
         {(item.blocker||item.failingCheck)&&<p>{item.blocker||item.failingCheck}</p>}
       </div>
       <span className={item.priority==='urgent'?styles.urgent:styles.meta}>{priorities[item.priority]}</span>
@@ -102,7 +132,7 @@ function Monitoring({profile,watch,change,busy}:{profile:RepositorySummary;watch
   </section>;
 }
 
-export function Inbox({onAssign}:{onAssign:(profileId:string)=>void}){
+export function Inbox({onAssign,briefing}:{briefing:ReturnType<typeof useBriefing>;onAssign:(profileId:string)=>void}){
   const [snapshot,setSnapshot]=useState<Snapshot>();
   const [profiles,setProfiles]=useState<RepositorySummary[]>([]);
   const [profilesUnavailable,setProfilesUnavailable]=useState(false);
@@ -154,44 +184,63 @@ export function Inbox({onAssign}:{onAssign:(profileId:string)=>void}){
     }catch{setError('The server could not confirm this change. Refresh before retrying.');return false;}
     finally{setBusy(false);}
   };
-  const profile=profiles.find(p=>p.id===profileId);
+  // App checks are registered for investigations only. They have no repair profile.
+  const apps=briefing.projects.filter(p=>p.appChecks);
+  const app=apps.find(p=>p.profileId===profileId);
+  const profile=app?undefined:profiles.find(p=>p.id===profileId);
+  const selectedId=app?.profileId??profile?.id;
+  const projects=briefing.projects.filter(p=>!selectedId||p.profileId===selectedId);
+  const warnings=(snapshot?.warnings??[]).filter(w=>!app&&(!profile||w.profileId===profile.id)&&
+    !projects.some(p=>p.profileId===w.profileId&&p.reviews.some(r=>r.number===w.number&&r.status==='regression'&&!p.dismissed.includes(r.reportId))));
+  const selected=selectedId?projects[0]:undefined;
   const items=(snapshot?.items??[]).filter(row=>!profile||row.profileId===profile.id);
   const visible=items.filter(row=>filter==='all'||(filter==='open'?row.lane!=='closed':row.lane===filter));
   return <div className={styles.inbox}>
     <header className={styles.line}>
       <h1>Inbox</h1>
-      <button className="button primary" onClick={()=>onAssign(profile?.id??'')}><Plus size={17} aria-hidden/> Assign work</button>
+      {!app&&<button className="button primary" onClick={()=>onAssign(profile?.id??'')}><Plus size={17} aria-hidden/> Assign work</button>}
     </header>
     <div className={styles.choose}>
-      <label>Repository<select aria-label="Inbox repository" value={profile?.id??''} onChange={e=>{setProfileId(e.target.value);setLimit(12);}}>
+      <label>Repository<select aria-label="Inbox repository" value={selectedId??''} onChange={e=>{setProfileId(e.target.value);setLimit(12);}}>
         <option value="">All repositories</option>
-        {profiles.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}
+        {profiles.filter(p=>!apps.some(a=>a.profileId===p.id)).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}
+        {apps.map(p=><option value={p.profileId} key={p.profileId}>{p.name}</option>)}
       </select></label>
-      {!profile&&<span>Choose a project to manage its memory and monitoring.</span>}
+      {!selectedId&&<span>Choose a project to schedule investigations or manage monitoring and memory.</span>}
     </div>
     {offline&&<p role="alert" className="problem">Inbox refresh failed. Retrying in five seconds.</p>}
     {error&&<p role="alert" className="problem">{error}</p>}
-    {snapshot?.catalogError&&<p className="problem">The approved repository catalog is unavailable. Monitoring is paused.</p>}
-    {profilesUnavailable&&!snapshot?.catalogError&&<p role="alert" className="problem">Could not load registered repositories. Retrying in 30 seconds.</p>}
-    {snapshot?.watches.filter(w=>!profiles.some(p=>p.id===w.id)).map(w=><p key={w.id}>{w.id} · <button className="link" disabled={busy} onClick={()=>void change({action:'stop',profileId:w.id})}>Stop monitoring</button></p>)}
-    {snapshot?<div className={profile?styles.grid:undefined}>
+    {!app&&snapshot?.catalogError&&<p className="problem">The approved repository catalog is unavailable. Monitoring is paused.</p>}
+    {!app&&profilesUnavailable&&!snapshot?.catalogError&&<p role="alert" className="problem">Could not load registered repositories. Retrying in 30 seconds.</p>}
+    {!app&&snapshot?.watches.filter(w=>!profiles.some(p=>p.id===w.id)).map(w=><p key={w.id}>{w.id} · <button className="link" disabled={busy} onClick={()=>void change({action:'stop',profileId:w.id})}>Stop monitoring</button></p>)}
+    {!!warnings.length&&<section aria-label="Pull request warnings" className="problem">
+      {warnings.map(w=><p key={w.profileId+w.number}><strong>{w.repeated?'Repeated bug':'Worth checking'}</strong> · {w.name} pull request #{w.number}, {w.title} · <a href={'#/patterns/'+encodeURIComponent(w.profileId)}>Review warning</a></p>)}
+    </section>}
+    {snapshot||app?<div className={selectedId?styles.grid:undefined}>
       <div className={styles.queue}>
-        <Standup items={items}/>
-        <div className={styles.line}>
-          <h2>Assignments <span>{visible.length}</span></h2>
-          <select aria-label="Filter assignments" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setLimit(12);}}>
-            <option value="open">Open work</option>
-            {Object.entries(lanes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-            <option value="all">All work</option>
-          </select>
-        </div>
-        {!visible.length&&<p className="empty">{filter==='open'?'No open assignments. Assign a bug report to begin.':'No matching assignments.'}</p>}
-        {visible.slice(0,limit).map(item=><Assignment key={item.id} item={item} change={change} busy={busy}/>)}
-        {visible.length>limit&&<button className="button small" onClick={()=>setLimit(limit+12)}>Show more</button>}
+        {briefing.error&&<p role="alert" className="problem">{briefing.error}</p>}
+        <Briefing projects={projects} change={briefing.change} busy={briefing.busy} onSelect={id=>{setProfileId(id);setLimit(12);}}/>
+        {!app&&<>
+          <Standup items={items}/>
+          <div className={styles.line}>
+            <h2>Assignments <span>{visible.length}</span></h2>
+            <select aria-label="Filter assignments" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setLimit(12);}}>
+              <option value="open">Open work</option>
+              {Object.entries(lanes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+              <option value="all">All work</option>
+            </select>
+          </div>
+          {!visible.length&&<p className="empty">{filter==='open'?'No open assignments. Assign a bug report to begin.':'No matching assignments.'}</p>}
+          {visible.slice(0,limit).map(item=><Assignment key={item.id} item={item} change={change} busy={busy}/>)}
+          {visible.length>limit&&<button className="button small" onClick={()=>setLimit(limit+12)}>Show more</button>}
+        </>}
       </div>
-      {profile&&<aside>
-        <Monitoring key={profile.configurationHash} profile={profile} watch={snapshot.watches.find(w=>w.id===profile.id)} change={change} busy={busy}/>
-        <TeamMemory profileId={profile.id}/>
+      {selectedId&&<aside>
+        {selected&&<Schedule key={[selected.profileId,selected.investigation.version,selected.investigation.configurationHash,selected.investigation.runnerHash].join('/')} project={selected} change={briefing.change} busy={briefing.busy}/>}
+        {profile&&<>
+          <Monitoring key={profile.configurationHash} profile={profile} watch={snapshot?.watches.find(w=>w.id===profile.id)} change={change} busy={busy}/>
+          <TeamMemory profileId={profile.id}/>
+        </>}
       </aside>}
     </div>:<p className="empty">Loading assignments…</p>}
   </div>;

@@ -1,8 +1,13 @@
 import { useState, type KeyboardEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { ArrowLeft, Check, Download, ExternalLink, LoaderCircle } from 'lucide-react';
 import type { Candidate, Evaluation, Run, RunEvent } from '@/core/types';
 import { readDiff } from './read-diff';
 import { ACTIVE, LABELS, REPOSITORY, Status, Verdict, artifact, checkName, clock, passedCount, runStatus, seconds, short } from './shared';
+
+// Keep the browser artwork separate from the plain React run and approval controls.
+const DuelProgress = dynamic(() => import('./duel/duel-scene').then(m => m.DuelProgress));
+const DuelResult = dynamic(() => import('./duel/duel-scene').then(m => m.DuelResult));
 
 export type Tab = 'overview' | 'evidence' | 'changes' | 'activity';
 const TABS: { id: Tab; label: string }[] = [
@@ -71,6 +76,7 @@ export function RunView({ run, events, busy, isOwner, onBack, onApprove, onCance
         {tab === 'overview' && (waiting
           ? isOwner ? <Approval run={run} busy={busy} onApprove={onApprove} /> : <p className="note">The owner must approve these rules before this duel can start.</p>
           : <>
+            {ACTIVE.includes(run.status) && <DuelProgress run={run} />}
             <NextStep run={run} busy={busy} isOwner={isOwner} onPublish={onPublish} />
             <Results run={run} />
             {!(hasStopped(run) && neverStarted(run)) && (
@@ -156,14 +162,15 @@ function NextStep({ run, busy, isOwner, onPublish }: { run: Run; busy: boolean; 
   const chosen = run.candidates.find(c => c.id === run.selectedCandidate && c.status === 'passed');
   const rival = run.candidates.find(c => c.id !== run.selectedCandidate);
   if (run.error) return (
-    <div className="next bad" role="status"><div><h2>{run.reason === 'neither_passed' ? 'No winner. Nothing ships.' : (run.reason && LABELS[run.reason]) || 'The duel stopped'}</h2><p>{run.error}</p></div></div>
+    <div className="next bad" role="status"><div><h2>{run.reason === 'neither_passed' ? 'No winner. Nothing ships.' : (run.reason && LABELS[run.reason]) || 'The duel stopped'}</h2><p>{run.error}</p></div><DuelResult run={run} /></div>
   );
-  if (chosen) return (
+  if (chosen && (run.status === 'ready' || run.status === 'published')) return (
     <div className={`next ${run.status === 'published' ? 'good' : 'turn'}`}>
       <div>
         <h2>{run.status === 'published' ? `Fix ${letter(chosen)} is on GitHub` : rival?.status === 'passed' ? `Both fixes passed. Fix ${letter(chosen)} is selected.` : `Fix ${letter(chosen)} wins. Your call.`}</h2>
         <p>{run.status === 'published' ? 'Review and merge the pull request there. Fixduel never merges for you.' : `It passed ${chosen.evaluation ? `all ${chosen.evaluation.checks.length} checks` : 'every check'}. Nothing is published until you approve it.`}</p>
       </div>
+      <DuelResult run={run} />
       <div className="next-actions">
         <a className="button" href={artifact(run.id, `candidate-${chosen.id}.patch`)}><Download size={16} aria-hidden />Download patch</a>
         {run.status === 'published'
@@ -173,7 +180,7 @@ function NextStep({ run, busy, isOwner, onPublish }: { run: Run; busy: boolean; 
     </div>
   );
   if (run.status === 'ready') return (
-    <div className="next bad"><div><h2>No winner. Nothing ships.</h2><p>Neither fix passed every check. The table shows where each one failed.</p></div></div>
+    <div className="next bad"><div><h2>No winner. Nothing ships.</h2><p>Neither fix passed every check. The table shows where each one failed.</p></div><DuelResult run={run} /></div>
   );
   return null;
 }

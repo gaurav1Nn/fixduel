@@ -1,5 +1,7 @@
 import {readdir,lstat,readFile,mkdir,writeFile} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
+import {huntExamples} from './hunt-examples';
+import {huntScript,huntChecks,huntPlan,huntRunnerHash} from './hunt-runner';
 import {command} from '../core/process';
 import {digest} from '../core/policy';
 import {safePath,excluded,safeCommandEnv,type RepoProfile} from './profile';
@@ -21,6 +23,11 @@ export async function suiteFiles(directory:string,prefix=''):Promise<Record<stri
 }
 export async function freezeSuite(profile:RepoProfile,directory:string,approved?:QaPlan){
  const qa=structuredClone(approved);
+ const hunt=qa?.hunt?await huntScript():undefined;
+ const examples=qa?.hunt?await huntExamples().catch(()=>undefined):undefined;
+ if(qa?.hunt&&(!examples||digest(hunt!)!==qa.hunt.scriptHash||await huntRunnerHash(examples)!==qa.hunt.runnerHash||
+   JSON.stringify(huntPlan(profile.id,qa.hunt.seed,qa.hunt.plan.length,examples))!==JSON.stringify(qa.hunt.plan)))
+   throw new Inconclusive('The investigation changed after approval.');
  const runner=qa?await scenarioRunner():undefined;
  if(qa&&digest(runner!)!==qa.runnerHash)throw new Inconclusive('The scenario runner changed after approval.');
  const files=await suiteFiles(profile.acceptance.directory);if(!Object.hasOwn(files,profile.acceptance.entry))throw new Inconclusive('Acceptance entry does not exist.');
@@ -30,7 +37,7 @@ export async function freezeSuite(profile:RepoProfile,directory:string,approved?
    if(qaSuiteHash(base,qa)!==hash||digest(JSON.stringify(await suiteFiles(directory)))!==base||digest(JSON.stringify(await suiteFiles(profile.acceptance.directory)))!==base)
      throw new Inconclusive('Acceptance suite changed during this run.');
  };
- return {directory,hash,assertFrozen,qa,runner};
+ return {directory,hash,assertFrozen,qa,runner,hunt};
 }
 export async function evaluateRepository(profile:RepoProfile,suite:Awaited<ReturnType<typeof freezeSuite>>,workspace:string,home:string,signal:AbortSignal,expectedIds?:string[],remote?:import('./sprite-worker').RemoteCommand):Promise<Acceptance>{
  await suite.assertFrozen();const start=Date.now();let result;
@@ -65,6 +72,22 @@ export async function evaluateRepository(profile:RepoProfile,suite:Awaited<Retur
      const result=observed[i];
      if(ids.has(id)||typeof result?.passed!=='boolean'||typeof result?.detail!=='string'||result.detail.length>400)throw new SuiteFault('Invalid or conflicting QA results.');
      ids.add(id);parsed.checks.push({id,name,passed:result.passed,detail:result.detail});
+   }
+ }
+ if(suite.qa?.hunt){
+   // This path is available only on an owner-approved local repair. The
+   // approved inputs and oracle are external to the editable workspace.
+   if(remote||!suite.hunt||digest(suite.hunt)!==suite.qa.hunt.scriptHash)
+     throw new Inconclusive('The approved investigation is unavailable.');
+   const {plan}=suite.qa.hunt;
+   const output=await command(process.execPath,['--input-type=module','-',workspace,JSON.stringify(plan)],{
+     input:suite.hunt,cwd:suite.directory,env:safeCommandEnv(home),signal,timeout:profile.budgets.commandTimeMs,
+   }).catch(()=>{throw new Inconclusive('The investigation stopped before returning evidence.');});
+   if(output.code!==0)throw new Inconclusive('The investigation did not finish.');
+   await suite.assertFrozen();
+   for(const {id,name,detail,status} of huntChecks(plan,output.stdout)){
+     if(ids.has(id)||status==='inconclusive')throw new Inconclusive('Missing or conflicting investigation results.');
+     ids.add(id);parsed.checks.push({id,name,detail,passed:status==='passed'});
    }
  }
  if(expectedIds&&JSON.stringify([...ids])!==JSON.stringify(expectedIds))throw new SuiteFault('Acceptance check identities changed between baseline and candidate.');
