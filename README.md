@@ -2,13 +2,17 @@
 
 **May the best fix win.**
 
-Fixduel is a supervised AI release engineer built for the Fly.io Hack-mas entry. It turns a bug report into a reproduced failure, two independent candidate repairs, fixed external HTTP and browser evidence, and an approved GitHub pull request — never merging automatically and never publishing without owner approval.
+**[Watch the demo — 5 min 32 sec, with audio](https://drive.google.com/file/d/1_zcMAD3pZNZW68-9hZmXYWKwxC9zUAtW/view?usp=sharing)** · **[Hack-mas post on X](https://x.com/GauravNilawar/status/2139052925251183035)** · **[Source code](https://github.com/gaurav1Nn/fixduel)**
+
+The video is a recorded walkthrough. The GitHub Sprites connector was tested successfully on January 1, 2027. Current hosted agent execution still needs verification; the recording is not a live hosted app.
+
+Fixduel is a supervised AI release engineer built for the Fly.io Hack-mas entry. It turns a bug report into a reproduced failure, two candidate repairs generated on separate working copies, fixed external HTTP and browser evidence, and an approved GitHub pull request — never merging automatically and never publishing without owner approval.
 
 **[Proactive checks](docs/PROACTIVE.md)** bring confirmed PR regressions, coverage gaps and overnight investigations into the private Inbox. Choose a local pricing or booking project, then **Set schedule** to explore new scenarios in isolated Docker workers. A verified fix can trigger another check of already-open PRs. Each model repair still needs approval.
 
 [Clean Fanatics app checks](docs/PROACTIVE.md#clean-fanatics-on-macos) test competing bookings on a disposable Convex backend, React Native checkout with simulated services and notification attachments in a Swift host test. Run `npm run verify:app` with the three app settings to test the full investigation in a temporary database.
 
-**Start with the [72-second demo](demo/judges/local-repository-walkthrough.mp4)** or run the app and open the [interactive checkout replay](http://127.0.0.1:3100/demo). Two $10 items cost $30. Inspect the seven failures and see why two independent Codex strategies delivered the same patch.
+For a shorter technical walkthrough, watch the [72-second recorded pricing repair](demo/judges/local-repository-walkthrough.mp4), or run the app and open the [local interactive checkout replay](http://127.0.0.1:3100/demo). Two $10 items cost $30. Inspect the seven failures and see why two independent Codex strategies delivered the same patch.
 
 ## How Fixduel works
 
@@ -116,6 +120,19 @@ Report, dictation or GitHub issue -----> Assign work --------------+
 
 **Example from Clean Fanatics.** Two customers see the same available slot. Fixduel checks that Convex stores exactly one reservation and rejects the other request. If both customers win in both runs, the Inbox flags a confirmed failure. If the runs disagree, the result is inconclusive. This app registration stops at the report.
 
+## Where it runs
+
+| Component | Execution location |
+|---|---|
+| Dashboard and SQLite state | Local coordinator by default; public hosting is not currently verified |
+| Candidate generation | Codex or Claude runs from the coordinator and calls the selected model provider |
+| Registered repository checks | Local by default; opt-in disposable Fly.io Sprite workers |
+| PR reviews and nightly booking/pricing investigations | Docker workers on the coordinator's host |
+| Optional Convex, React Native and Swift checks | Trusted macOS checkout with disposable local backend and simulated services |
+| GitHub integration | Fly.io GitHub Sprites connector, with access granted to the coordinator |
+
+The existing `proof-coordinator` Sprite and its GitHub connector were inspected on January 1, 2027. Fly's connector test returned **“OK — Authenticated as @gaurav1Nn.”** Its web endpoint returned `service_unreachable` after sign-in, so a working hosted dashboard or full current Sprite repair run is not established by that test. See [Sprite worker setup and hosted validation](docs/PHASE-4.md#rehearsal-and-hosted-validation).
+
 ## Project features
 
 [Phase 4](docs/PHASE-4.md) connects failed checks to editable repair drafts, adds owner usage and cost estimates, and supports opt-in repository checks on disposable Sprite workers. See the [submission kit](submission/README.md) for the pitch, evidence and remaining hosted checks.
@@ -131,19 +148,23 @@ Report, dictation or GitHub issue -----> Assign work --------------+
 ## Requirements
 
 - Node.js `>= 24`
+- Git for registered repository snapshots
 - Playwright Chromium browser (`npx playwright install chromium`)
+- Docker for the optional isolated PR reviews and nightly booking/pricing checks
+- An authenticated Codex CLI (`codex login`) or Claude Code (`claude auth login`) for real model-generated repairs; saved replays do not need model access
 - FFmpeg on `PATH` for the optional `demo:record-local` command. The app and automated test suite do not require it.
 
 ## Quick start
 
 ```bash
-npm install
+npm ci
+npx playwright install chromium
 npm run typecheck
 npm test
 npm run dev
 ```
 
-The dashboard runs at `http://127.0.0.1:3100`.
+The dashboard runs at `http://127.0.0.1:3100`. Open `/demo` for the saved checkout replay. Register an owned booking or pricing repository before starting a new repository duel; see the [registration guide](docs/REPOSITORY-DASHBOARD.md). Starting a real repair consumes model account usage.
 
 Build first, then run the Playwright dashboard suite. It starts an isolated production server on port 3317 with a fresh test database for each invocation under `.proof-browser-tests`.
 
@@ -156,6 +177,8 @@ npm run test:e2e
 
 - `npm run dev` — start the local workbench on `127.0.0.1:3100`
 - `npm run build` — build the Next.js production bundle
+- `npm run start` — run the production bundle after building
+- `npm run doctor` — check local prerequisites and configuration
 - `npm run typecheck` — run `tsc --noEmit`
 - `npm test` — run unit, integration, and golden meta tests (`node:test`)
 - `npm run test:e2e` — run Playwright E2E specs in `tests/e2e`
@@ -164,6 +187,8 @@ npm run test:e2e
 - `npm run rehearse:local` — generate and independently verify a real local Codex pricing repair
 - `npm run demo:record-local` — record the latest genuine saved repair without new inference
 - `npm run demo:judges` — record the reviewed pricing repair alongside a fresh local monitor in a temporary database. Requires the original saved evidence and FFmpeg.
+- `npm run verify:investigations` — exercise the configured local Docker investigation workers
+- `npm run verify:app` — verify the optional macOS app checks in a temporary database
 - `npm run verify:hosted -- --local http://127.0.0.1:3100` — verify the production server and public walkthrough on loopback
 
 ## Environment variables
@@ -178,7 +203,9 @@ Fixduel was first called Proof. The settings and the `.proof` data folder keep t
 | `ANTHROPIC_API_KEY` | Optional. Lets Claude write repository fixes with an API key. Without it, Claude uses the account from `claude auth login`. |
 | `PROOF_CLAUDE_MODEL` | Optional Claude model name or alias, such as `opus` or `sonnet`. Claude Code picks its default when unset. |
 | `SPRITE_TOKEN` / `SPRITES_TOKEN` | Fly.io Sprites API token (or authenticated `flyctl`) |
-| `PROOF_GITHUB_GATEWAY` | GitHub API gateway URL for PR publication |
+| `PROOF_GITHUB_GATEWAY` | Fly GitHub connector gateway URL for issue intake and approved PR publication |
+| `PROOF_GITHUB_MODE` | `remote` uses a coordinator Sprite for gateway requests; `direct` calls the gateway from inside that Sprite |
+| `PROOF_COORDINATOR` / `FLY_ORG` | Coordinator Sprite name and Fly organization for connector discovery and remote requests |
 | `PROOF_GITHUB_REPO` | Target `owner/repo` for approved PRs |
 | `PROOF_GITHUB_BASE` | Base branch name (defaults to `main`) |
 | `PROOF_DATA_DIR` | Directory for SQLite state and artifacts (defaults to `.proof`) |
@@ -199,5 +226,8 @@ Fixduel was first called Proof. The settings and the `.proof` data folder keep t
 - [Phase 2 walkthrough, verification and current limits](docs/PHASE-2.md)
 - [Phase 3 demo, monitoring setup and release review](docs/PHASE-3.md)
 - [Phase 4 demo, usage, cloud workers and hosted checks](docs/PHASE-4.md)
+- [PR reviews and skill policies](docs/PHASE-5.md)
+- [Docker PR execution](docs/PR-EXECUTION.md)
+- [Proactive investigations and macOS app checks](docs/PROACTIVE.md)
 
-The final event cutoff is January 2, 2027, at 13:29 IST. [Official event](https://fly.io/hackmas/)
+The [Hack-mas event](https://fly.io/hackmas/) closes at 11:59 PM Pacific on January 1, 2027 (January 2 at 13:29 IST). The public source and social post are available above; final submission has not been confirmed. See the [submission kit](submission/README.md) for recorded evidence and outstanding validation.
