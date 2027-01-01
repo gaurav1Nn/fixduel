@@ -19,3 +19,5 @@ This walkthrough replays genuine completed repair and approved GitHub publicatio
 Development uses the existing ChatGPT-authenticated local Codex CLI. Separate OpenAI API credits are not used in this mode; account limits apply.
 
 The GitHub Sprites connector passed a live Fly dashboard authentication test on January 1, 2027. The existing coordinator web endpoint returned `service_unreachable` after sign-in; current hosted agent execution remains unverified. Earlier cloud worker lifecycle results are historical. The recorded videos do not establish a working public deployment.
+
+The earlier booking video predates the Fixduel rename. Proof is the earlier name of the same project; the original recording is retained unchanged.

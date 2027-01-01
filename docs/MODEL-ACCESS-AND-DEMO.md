@@ -2,7 +2,7 @@
 
 The user selected the existing ChatGPT-authenticated local Codex CLI for development and demo rehearsal. The main project's ignored `.env.local` now sets `PROOF_AGENT=codex`. Existing key entries were preserved without being printed or used. Separate OpenAI API credits are not used for this mode; the account's Codex limits apply. Fly.io resource usage is separate.
 
-The model is not running offline on the laptop. Proof launches the local CLI, which uses OpenAI's model service through the saved ChatGPT login. Candidate patches still pass through the independent evaluator and explicit publication approval.
+The model is not running offline on the laptop. Fixduel launches the local CLI, which uses OpenAI's model service through the saved ChatGPT login. Candidate patches still pass through the independent evaluator and explicit publication approval.
 
 ## Rehearsal video
 
@@ -29,3 +29,5 @@ The official event page requires the agent to run on a Sprite and use at least o
 Before marking the entry ready, finish the coordinator deployment and Linux browser/runtime validation, establish its authorized model access, and record the actual hosted run. Public source publication, the social post and the competition form remain user-approved actions. Update the setup description to match what was actually deployed; retain this local rehearsal as labelled backup footage.
 
 Official rules checked December 26, 2026: https://fly.io/hackmas/.
+
+The recorded walkthrough predates the Fixduel rename and retains the former Proof name. The recording and its disclosure remain historical evidence.

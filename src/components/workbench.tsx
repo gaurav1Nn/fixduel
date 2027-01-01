@@ -117,7 +117,7 @@ export default function Workbench() {
   return (
     <>
       <header className="topbar">
-        <a className="wordmark" href="#/">Fixduel</a>
+        <a className="wordmark" href="#/" aria-label="Fixduel home">Fixduel</a>
         <nav aria-label="Main">
           <a href="#/" aria-current={route.page === 'runs' ? 'page' : undefined}>Duels</a>
           {integrations?.owner&&<a href="#/inbox" aria-current={route.page==='inbox'?'page':undefined}>Inbox{briefing.attention>0&&<span aria-hidden className="inbox-count"

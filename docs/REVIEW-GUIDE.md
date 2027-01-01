@@ -1,4 +1,6 @@
-# Reviewing Proof
+# Reviewing Fixduel
+
+Fixduel was previously called Proof. Historical commit messages, recorded demos and frozen evidence retain that name.
 
 `main` contains the verified integration. Start with the README, then follow a single flow through the code and tests. No secrets, runtime databases, dependency directories or generated delivery archives are included.
 

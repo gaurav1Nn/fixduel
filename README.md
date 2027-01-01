@@ -193,7 +193,7 @@ npm run test:e2e
 
 ## Environment variables
 
-Fixduel was first called Proof. The settings and the `.proof` data folder keep that name so existing setups still work.
+Fixduel was first called Proof. Existing `PROOF_*` variables, the `.proof` data directory, `proof_owner` cookie, worker identifiers and approved fixture repository remain compatible. Historical recordings and frozen evidence retain the earlier name. See [branding and compatibility](docs/BRANDING.md).
 
 | Variable | Purpose |
 |---|---|
