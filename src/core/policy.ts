@@ -33,8 +33,8 @@ export function assertPublishable(
 export function safeEqual(a: string, b: string) { const x=Buffer.from(a), y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); }
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\bBearer\s+[A-Za-z0-9._\-+/=]+/gi, 'Bearer [redacted]'],
-  [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{10,}\b/g, '[redacted]'],
-  [/\bgithub_pat_[A-Za-z0-9_]{10,}\b/g, '[redacted]'],
+  [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]+\b/g, '[redacted]'],
+  [/\bgithub_pat_[A-Za-z0-9_]+\b/g, '[redacted]'],
   [/\b(?:sk-[A-Za-z0-9_\-.:]+|fm2_[A-Za-z0-9_\-.:]+|FlyV1\s+[A-Za-z0-9_\-.:]+)/g, '[redacted]'],
   [/\b(proof_owner=)[^;\s]+/gi, '$1[redacted]'],
 ];

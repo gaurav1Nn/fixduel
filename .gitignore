@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.next-dev/
 .proof/
 .env*
 !.env.example
@@ -11,6 +12,10 @@ playwright-report/
 .next-dev/
 .proof-*/
 repository-adapter-delivery/
+.proof-browser-tests/
+tools/flyctl
+
+# Private local configuration, editor sessions and generated deliveries
 .claude/
 .codex/
 .agents/
@@ -19,3 +24,10 @@ repository-adapter-delivery/
 *.tar
 *.log
 /submission/Fixduel-Hackmas.zip
+validation/
+repository-adapter-delivery/
+.proof-*/
+.superpowers/
+*.tgz
+# Also ignore dependency links in local review checkouts.
+node_modules

@@ -5,7 +5,8 @@ import { publicError } from '../src/core/policy';
 test('rotating untrusted forwarding headers cannot bypass owner login throttling', async () => {
  const old=process.env.PROOF_OWNER_TOKEN;process.env.PROOF_OWNER_TOKEN='throttle-test';
  try {
-  for(let i=0;i<10;i++) {
+  // Current sign-in policy blocks after five failures, rather than the earlier ten.
+  for(let i=0;i<5;i++) {
    const r=await POST(new Request('https://proof.example/api/session',{method:'POST',headers:{'x-forwarded-for':`203.0.113.${i}`,'x-real-ip':String(i)},body:JSON.stringify({token:'wrong'})}));
    assert.equal(r.status,401);
   }
