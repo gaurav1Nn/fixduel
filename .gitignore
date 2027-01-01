@@ -1,6 +1,5 @@
 node_modules/
 .next/
-.next-dev/
 .proof/
 .env*
 !.env.example
@@ -9,21 +8,14 @@ playwright-report/
 *.tsbuildinfo
 .DS_Store
 
-.proof-browser-tests/
-tools/flyctl
-
-# Private local configuration, editor sessions and generated deliveries
+.next-dev/
+.proof-*/
+repository-adapter-delivery/
 .claude/
 .codex/
 .agents/
 .aws/
-validation/
-repository-adapter-delivery/
-.proof-*/
-.superpowers/
-*.tar
 *.tar.gz
-*.tgz
+*.tar
 *.log
-# Also ignore dependency links in local review checkouts.
-node_modules
+/submission/Fixduel-Hackmas.zip

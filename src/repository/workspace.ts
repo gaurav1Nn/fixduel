@@ -33,16 +33,36 @@ export async function snapshotRepository(profile:RepoProfile,destination:string,
  return initialize({root:target,revision,sourceHash:digest(JSON.stringify(files)),files},signal);
 }
 export async function copyWorkspace(baseline:RepoSnapshot,destination:string,signal?:AbortSignal){return initialize({...baseline,root:resolve(destination)},signal);}
+/** Models write LF diffs, often without the final newline. Git needs both to match the source. */
+function normalizeDiff(diff:string,files:RepoSnapshot['files']){
+ // Empty formatting separators have no diff prefix. Actual blank source lines
+ // retain their space, + or - prefix and must stay inside the hunk.
+ const lines=diff.replace(/\n\n+(?=diff --git )/g,'\n').replace(/\n+$/,'').split('\n');let crlf=false,before=0,after=0;
+ return lines.map((line,i)=>{
+  if(before>0||after>0){
+   if(line.startsWith('\\'))return line;
+   if(!line.startsWith('+'))before--;if(!line.startsWith('-'))after--;
+   return crlf&&!line.endsWith('\r')&&!lines[i+1]?.startsWith('\\')?(line||' ')+'\r':line;
+  }
+  const source=/^--- "?a\/(.+?)"?$/.exec(line),hunk=/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+  if(source){const content=Object.hasOwn(files,source[1])?files[source[1]].content:'';crlf=content.includes('\r\n')&&!/(?<!\r)\n/.test(content);}
+  if(hunk){before=Number(hunk[1]??1);after=Number(hunk[2]??1);}
+  return line;
+ }).join('\n')+'\n';
+}
 export async function applyDiff(snapshot:RepoSnapshot,profile:RepoProfile,diff:string,signal?:AbortSignal){
  if(typeof diff!=='string'||!diff.trim()||Buffer.byteLength(diff)>profile.budgets.maxDiffBytes)throw new Error('Patch is empty or exceeds diff budget.');
  if(/^(?:old mode|new mode|new file mode|deleted file mode|rename |copy |similarity index|GIT binary patch|Binary files)/m.test(diff))throw new Error('Only text modifications to existing regular files are supported.');
- const stats=await git(snapshot.root,['apply','--numstat','-z','-'],signal,diff),paths:string[]=[];
+ diff=normalizeDiff(diff,snapshot.files);
+ // Models can miscount hunk lengths even when every source/context line matches.
+ // Recount metadata at each stage; Git still checks context and the index exactly.
+ const stats=await git(snapshot.root,['apply','--recount','--numstat','-z','-'],signal,diff),paths:string[]=[];
  for(const stat of stats.split('\0').filter(Boolean)){
   const m=/^(\d+)\t(\d+)\t([\s\S]+)$/.exec(stat);if(!m||!canChange(profile,m[3])||!Object.hasOwn(snapshot.files,m[3])||paths.includes(m[3]))throw new Error('Patch touches a protected, missing or unsafe path.');
   const path=m[3];if(!(await lstat(join(snapshot.root,path))).isFile())throw new Error('Patch target is not a regular file.');paths.push(path);
  }
  if(!paths.length||paths.length>profile.budgets.maxFiles)throw new Error('Patch exceeds file budget or has no changes.');
- await git(snapshot.root,['apply','--check','--index','-'],signal,diff);await git(snapshot.root,['apply','--index','--whitespace=nowarn','-'],signal,diff);
+ await git(snapshot.root,['apply','--recount','--check','--index','-'],signal,diff);await git(snapshot.root,['apply','--recount','--index','--whitespace=nowarn','-'],signal,diff);
  const exported=await git(snapshot.root,['diff','--cached','--no-ext-diff','--no-textconv','--binary','--no-renames','HEAD'],signal);
  // Bind the canonical exported diff, not model whitespace or a different workspace.
  for(const path of paths)if(!(await lstat(join(snapshot.root,path))).isFile())throw new Error('Patch produced a non-regular file.');

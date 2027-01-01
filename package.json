@@ -1,36 +1,33 @@
 {
-  "name": "proof-release-engineer",
+  "name": "fixduel",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3100",
     "build": "next build && node scripts/package.mjs",
     "start": "node --env-file-if-exists=.env.local scripts/start.mjs",
+    "start:app": "node --env-file=.proof/app-checks.env --env-file-if-exists=.env.local scripts/start.mjs",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "doctor": "node --env-file-if-exists=.env.local --import tsx scripts/doctor.ts",
     "smoke": "node --env-file-if-exists=.env.local --import tsx scripts/smoke.ts",
+    "setup:booking-profile": "node --import tsx scripts/register-booking.ts",
+    "setup:pricing-profile": "node --env-file-if-exists=.env.local --import tsx scripts/register-pricing.ts",
+    "rehearse:local": "node --env-file-if-exists=.env.local --import tsx scripts/rehearse-local.ts",
+    "demo:record-local": "node --env-file-if-exists=.env.local --import tsx scripts/record-local-demo.mjs",
+    "demo:judges": "node --env-file-if-exists=.env.local --import tsx scripts/record-judges.mjs",
+    "verify:hosted": "node scripts/verify-hosted.mjs",
+    "verify:app": "node --env-file-if-exists=.proof/app-checks.env --env-file-if-exists=.env.local --import tsx scripts/verify-app-checks.ts",
+    "verify:investigations": "node --env-file-if-exists=.env.local --import tsx scripts/verify-investigations.ts",
+    "verify:pr-sandbox": "node --env-file-if-exists=.env.local --import tsx scripts/verify-pr-sandbox.ts",
+    "verify:pr-workflow": "node --env-file-if-exists=.env.local --import tsx scripts/verify-pr-workflow.ts",
+    "setup:pr-reviews": "node --env-file-if-exists=.env.local --import tsx scripts/register-pr-reviews.ts",
+    "build:pr-worker": "node --env-file-if-exists=.env.local --import tsx scripts/build-pr-worker.ts",
     "repair:repo": "node --import tsx scripts/repository.ts",
     "demo:repository": "node --import tsx scripts/repository-demo.ts"
   },
-  "dependencies": {
-    "next": "^16.0.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "lucide-react": "^0.468.0",
-    "diff": "^8.0.0"
-  },
-  "devDependencies": {
-    "@playwright/test": "^1.57.0",
-    "@types/node": "^24.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@types/diff": "^7.0.0",
-    "tsx": "^4.21.0",
-    "typescript": "^5.9.0"
-  },
-  "engines": {
-    "node": ">=24"
-  }
+  "dependencies": {"next": "^16.0.0", "react": "^19.0.0", "react-dom": "^19.0.0", "lucide-react": "^0.468.0", "diff": "^8.0.0"},
+  "devDependencies": {"@playwright/test": "^1.57.0", "@types/node": "^24.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "@types/diff": "^7.0.0", "tsx": "^4.21.0", "typescript": "^5.9.0"},
+  "engines": {"node": ">=24"}
 }

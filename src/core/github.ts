@@ -6,6 +6,9 @@ import { digest,publicError } from './policy';
 import { SpriteApi,flyctlBinary } from '../platform/sprites';
 
 export interface GitHubConfig {mode:'remote'|'direct';gateway:string;coordinator:string;org:string;repo?:string;base?:string}
+export class GitHubApiError extends Error {
+ constructor(public status:number,message:string){super(message);this.name='GitHubApiError';}
+}
 const configPath=()=>resolve(process.env.PROOF_DATA_DIR||'.proof','github.json');
 export function getGitHubConfig():GitHubConfig|undefined{
  let saved:GitHubConfig|undefined;const path=configPath();if(existsSync(path))saved=JSON.parse(readFileSync(path,'utf8'));
@@ -46,7 +49,7 @@ export class GitHubClient {
   }else{
    const response=await fetch(url,{method,headers:{'Content-Type':'application/json',Accept:'application/vnd.github+json'},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(20_000)});status=response.status;try{body=await response.json();}catch{body=null;}
   }
-  if(status<200||status>=300)throw new Error(`GitHub returned HTTP ${status}.${status===403?' Check connector scope and repository permissions.':status===422?' The name may already be in use or the request conflicts with existing content.':''}`);
+  if(status<200||status>=300)throw new GitHubApiError(status,`GitHub returned HTTP ${status}.${status===403?' Check connector scope and repository permissions.':status===422?' The name may already be in use or the request conflicts with existing content.':''}`);
   if(body===null&&status!==204)throw new Error('GitHub returned an invalid response.');return body;
  }
 }

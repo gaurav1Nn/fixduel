@@ -101,3 +101,57 @@ test('baseline, candidate and independent verification do not share HOME state',
   assert.equal(r.status,'verified');assert.ok(r.candidates.every(c=>c.status==='verified'));
  }finally{await f.cleanup();}
 });
+
+const isB=(input:AgentInput)=>input.strategy.startsWith('Independent');
+test('a failed model call for one fix keeps the other verified fix',async()=>{
+ for(const failing of ['a','b'] as const){
+  const f=await fixtureRepository();try{
+   const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async input=>{
+    if(isB(input)===(failing==='b'))throw new Error('Model unavailable');return proposal();
+   }});
+   const lost=r.candidates.find(c=>c.id===failing)!,kept=r.candidates.find(c=>c.id!==failing)!;
+   assert.equal(r.status,'verified',r.error);assert.equal(kept.status,'verified');assert.equal(kept.evaluatedPatchHash,kept.patchHash);assert.ok(kept.patchHash);
+   assert.equal(lost.status,'inconclusive');assert.equal(lost.attempts.length,1);assert.match(lost.attempts[0].error||'',/Model unavailable/);
+   assert.equal(r.usageKnown,false,'Tokens from the failed call are unknown.');assert.equal(r.tokens,50);
+  }finally{await f.cleanup();}
+ }
+});
+test('a patch that crashes the acceptance suite is a failed attempt for that fix only',async()=>{
+ const f=await fixtureRepository(),feedback:string[]=[];try{
+  const crash=twoFileDiff.replace('+export const total = (price, qty) => price * qty;',"+export const total = () => { throw new Error('zero quantity'); };");
+  const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async input=>{
+   if(!isB(input))return proposal();
+   feedback.push(input.feedback);return proposal(input.attempt===1?crash:twoFileDiff);
+  }});
+  assert.equal(r.status,'verified',r.error);assert.deepEqual(r.candidates.map(c=>c.status),['verified','verified']);
+  assert.equal(r.candidates[1].attempts.length,2);assert.match(r.candidates[1].attempts[0].error||'',/acceptance/i);
+  assert.match(feedback[1],/zero quantity/);assert.ok(!feedback[1].includes(f.root));
+ }finally{await f.cleanup();}
+});
+test('a patch that hangs the acceptance suite is a failed attempt for that fix only',async()=>{
+ const f=await fixtureRepository();try{
+  const hang=twoFileDiff.replace('+export const total = (price, qty) => price * qty;','+export const total = () => { for(;;); };');
+  const p=await loadProfile(f.file);p.budgets.commandTimeMs=1000;p.budgets.attempts=1;
+  const r=await runRepository(p,{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async input=>proposal(isB(input)?hang:twoFileDiff)});
+  assert.equal(r.status,'verified',r.error);assert.deepEqual(r.candidates.map(c=>c.status),['verified','failed']);
+ }finally{await f.cleanup();}
+});
+test('suite tampering during the second fix still withdraws the first',async()=>{
+ const f=await fixtureRepository();try{
+  const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async input=>{
+   if(isB(input)){await writeFile(join(f.suite,'accept.mjs'),"console.log('{}')");throw new Error('Model unavailable');}return proposal();
+  }});
+  assert.equal(r.status,'inconclusive');assert.ok(r.candidates.every(c=>c.status!=='verified'&&!c.evaluatedPatchHash));assert.match(r.error||'',/suite.*changed/i);
+ }finally{await f.cleanup();}
+});
+test('missing usage stops further model calls without withdrawing a verified fix',async()=>{
+ for(const [missing,status,calls] of [['a','inconclusive',1],['b','verified',2]] as const){
+  const f=await fixtureRepository();let made=0;try{
+   const r=await runRepository(await loadProfile(f.file),{outputDirectory:join(f.root,'out'),generation:'scripted',report:'Bug',agent:async input=>{
+    made++;return isB(input)===(missing==='b')?{...proposal(),tokens:undefined}:proposal();
+   }});
+   assert.equal(made,calls);assert.equal(r.status,status);assert.equal(r.usageKnown,false);
+   assert.deepEqual(r.candidates.map(c=>c.status),missing==='a'?['inconclusive','inconclusive']:['verified','inconclusive']);
+  }finally{await f.cleanup();}
+ }
+});

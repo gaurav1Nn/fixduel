@@ -1,0 +1,57 @@
+WEBVTT
+
+00:00:00.108 --> 00:00:04.967
+A $20 cart charged $30.
+Fixduel reproduced a checkout bug on a local pricing project. These are the saved results from a real Codex repair.
+
+00:00:04.967 --> 00:00:08.806
+A separate bug added a dollar to receipts.
+The receipt for a $20 charge printed USD 21. Both behaviors needed a fix.
+
+00:00:08.806 --> 00:00:14.052
+Seven failures, eight checks.
+Two repair strategies faced the same frozen tests. Both passed all eight again on clean copies.
+
+00:00:14.052 --> 00:00:18.887
+Both strategies wrote the same patch.
+Fixduel shows the tie and the exact changes to quantity, rounding and receipt formatting.
+
+00:00:18.887 --> 00:00:23.721
+Can the agent find the bug on its own?
+In a temporary owner workspace, we opt in to checks on the original pricing commit and future approved revisions.
+
+00:00:23.721 --> 00:00:29.017
+The server checks a fresh copy.
+This check runs during the recording. It uses no model tokens and cannot start a repair.
+
+00:00:29.017 --> 00:00:33.962
+The failed check lands in the Inbox.
+The daily standup separates failures from work awaiting review. The earlier verified repair is still waiting for its owner.
+
+00:00:33.962 --> 00:00:39.989
+Turn the failure into an editable assignment.
+The draft includes the pinned commit and measured failures. We leave it unsubmitted. Repairs require owner approval.
+
+00:00:39.989 --> 00:00:45.009
+Back to the earlier completed repair.
+This separate run on the same commit generated the two fixes shown in the public replay. No model runs during this recording.
+
+00:00:45.009 --> 00:00:50.018
+Compare both fixes against the original.
+Zero quantities, free items and cents all matter. The owner can inspect each result before selecting a patch.
+
+00:00:50.018 --> 00:00:54.736
+Review the evidence behind the suggestion.
+Compare attempts, changed files, elapsed time and reported tokens. The owner still makes the release decision.
+
+00:00:54.736 --> 00:01:00.542
+Six checks tie the decision to the verified patch.
+The release plan checks the source, rules and evidence. A repository map identifies files and callers to review.
+
+00:01:00.542 --> 00:01:05.397
+Plan recovery before shipping.
+If the change ships, the plan names the patch to revert and the checks to repeat. No merge, deployment or rollback occurs here.
+
+00:01:05.397 --> 00:01:11.601
+One earlier repair. One new check.
+Only the saved repair used model tokens. Fixduel catches regressions, prepares the work and leaves publication to the owner.

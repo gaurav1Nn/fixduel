@@ -39,3 +39,8 @@ test('resuming partial private fixture setup creates only missing baseline files
  const client={request:async(path:string,method='GET',data?:any)=>{if(method==='PUT'){writes.push({path,data});return {};}if(path==='/user')return {login:'owner'};if(path.endsWith('/contents/booking.mjs'))return {content:Buffer.from(original).toString('base64')};if(path.endsWith('/contents/server.mjs'))throw new Error('GitHub returned HTTP 404.');return {full_name:'owner/fixture',owner:{login:'owner'},private:true,permissions:{push:true},default_branch:'main',description:'Owned synthetic booking fixture for Proof release verification'};}};
  await completeFixtureRepository(client,'owner/fixture',true);assert.equal(writes.length,1);assert.ok(writes[0].path.endsWith('/server.mjs'));assert.equal(writes[0].data.sha,undefined);
 });
+
+test('GitHub connector errors preserve HTTP status for publication recovery', async () => {
+  const client = new GitHubClient({mode:'remote',coordinator:'proof-coordinator',org:'personal',gateway:'http://sprite.internal/v1/gateway/github/one'}, {exec:async()=>({stdout:JSON.stringify({status:422,body:{message:'Reference already exists'}})})} as any);
+  await assert.rejects(client.request('/repos/owner/demo/git/refs', 'POST', {}), error => (error as {status?: number}).status === 422);
+});

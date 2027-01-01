@@ -1,0 +1,7 @@
+*
+!.gitignore
+!README.md
+!judges/
+!judges/local-repository-walkthrough.mp4
+!judges/local-repository-walkthrough.json
+!judges/local-repository-walkthrough.vtt

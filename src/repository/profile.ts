@@ -16,7 +16,14 @@ export function excluded(path:string){
  return path.split('/').some(p=>p==='.git'||p==='node_modules'||p==='.proof'||p.startsWith('.env')||['.npmrc','.netrc','.git-credentials','credentials.json'].includes(p)||/\.(pem|key|p12|pfx)$/i.test(p));
 }
 const protectedGlobs=['**/tests/**','tests/**','**/test/**','test/**','**/__tests__/**','**/*.test.*','**/*.spec.*','.github/**','**/.github/**','**/*lock*','**/*config*','**/package.json','package.json','**/migrations/**','migrations/**'];
-export function canChange(profile:RepoProfile,path:string){return safePath(path)&&!excluded(path)&&profile.allowedPaths.some(g=>matchesGlob(path,g))&&![...protectedGlobs,...profile.protectedPaths].some(g=>matchesGlob(path,g));}
+const protectedFolders=new Set(['test','tests','__tests__','__mocks__','__snapshots__','e2e','spec','specs','cypress','config','configs','.config']);
+const testFile=/[._-](?:test|spec)\.[^/]+$|^(?:test|spec)\.[^/]+$|^test_[^/]*\.py$|^conftest\.py$/;
+/** Protection ignores case, so src/Tests is covered on every file system. */
+function isProtected(profile:RepoProfile,path:string){
+ const lower=path.toLowerCase(),folders=lower.split('/'),name=folders.pop()!;
+ return folders.some(folder=>protectedFolders.has(folder))||testFile.test(name)||[...protectedGlobs,...profile.protectedPaths].some(g=>matchesGlob(lower,g.toLowerCase()));
+}
+export function canChange(profile:RepoProfile,path:string){return safePath(path)&&!excluded(path)&&profile.allowedPaths.some(g=>matchesGlob(path,g))&&!isProtected(profile,path);}
 export function safeCommandEnv(home:string):NodeJS.ProcessEnv {
  return {NODE_ENV:'test',PATH:[dirname(process.execPath),'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].join(':'),HOME:home,TMPDIR:home,LANG:'C.UTF-8',CI:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_NO_REPLACE_OBJECTS:'1',GIT_TERMINAL_PROMPT:'0'};
 }

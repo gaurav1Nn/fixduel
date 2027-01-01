@@ -9,7 +9,8 @@ FROM node:26-bookworm AS runtime
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 HOSTNAME=0.0.0.0 PROOF_DATA_DIR=/data PROOF_AGENT=openai PROOF_BACKEND=sprites PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=build /app/.next/standalone ./
-RUN npx playwright install --with-deps chromium && mkdir -p /data && chown -R node:node /data /app /ms-playwright
+# The standalone package has no node_modules/.bin, so call the CLI by path.
+RUN node node_modules/playwright/cli.js install --with-deps chromium && mkdir -p /data && chown -R node:node /data /app /ms-playwright
 USER node
 EXPOSE 8080
 CMD ["node","server.js"]

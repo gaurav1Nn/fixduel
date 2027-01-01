@@ -1,0 +1,106 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--ink);
+  height: 60px;
+  padding-inline: max(24px, calc((100% - 1000px) / 2));
+}
+.demo { max-width: 1048px; padding-block: 28px 60px; outline: none; }
+.demo h1 { font-size: clamp(34px, 4vw, 52px); line-height: 1.08; letter-spacing: -.04em; }
+.context, .note { color: var(--slate); font-size: 14px; }
+.context strong { color: var(--ink); }
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  margin: 20px 0 30px;
+}
+.steps button {
+  text-align: left;
+  min-height: 48px;
+  border-top: 4px solid var(--rule);
+  color: var(--slate);
+  font-weight: 600;
+}
+.steps button[aria-current], .steps button:hover { color:var(--ink); border-color:var(--orange); }
+.steps button span { font: 13px var(--mono); margin-right: 5px; }
+.lead { font-size: 17px; margin-top: 14px; max-width: 77ch; }
+.split {
+  display: grid;
+  grid-template-columns: 1fr minmax(360px, .9fr);
+  align-items: center;
+  gap: 6%;
+}
+.split h1 { font-size: clamp(42px, 5.4vw, 66px); }
+.toggle { display: inline-flex; margin-top: 24px; }
+.toggle button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--ink);
+  font-weight: 600;
+  border-radius: 4px 0 0 4px;
+}
+.toggle button + button { border-left: none; border-radius: 0 4px 4px 0; }
+.toggle button[aria-pressed=true], .filter button[aria-pressed=true] { background:var(--ink); color:var(--cream); }
+.desk { display: grid; place-items: center; background: var(--bench); padding: 46px 30px; }
+.slip {
+  width: min(100%, 298px);
+  background: #fffdf8;
+  padding: 24px 22px 28px;
+  box-shadow: 0 7px 15px #4f40221a;
+  position: relative;
+  font-family: var(--mono);
+}
+.slip::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 7px;
+  background: linear-gradient(135deg,#fffdf8 50%,transparent 50%) left top / 14px 14px,
+              linear-gradient(225deg,#fffdf8 50%,transparent 50%) left top / 14px 14px;
+}
+.slip h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.slip p { margin: 18px 0 10px; padding: 14px 0; border-block: 1px dashed var(--slate); }
+.slip div { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 0; }
+.slip .observed strong { font-size: 28px; color:var(--fail); }
+.slip div:last-child { margin-top: 14px; border-top: 1px dashed var(--slate); padding-top: 16px; justify-content: flex-start; font-weight: 600; }
+.filter, .actions, .metrics { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.filter { margin-bottom: 12px; }
+.table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
+.table th, .table td { padding: 8px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.table th:first-child { width: 35%; }
+.table thead { background: var(--bench); font-size: 14px; }
+.table tbody th { font-weight: 550; }
+.table small { display: block; font-weight: 400; color: var(--slate); }
+.table td { font: 14px var(--mono); }
+.table svg { vertical-align: -.15em; }
+.changes { display: grid; gap: 16px; margin-top: 26px; }
+.changes h2 { background: var(--bench); padding: 6px 14px; }
+.changes section > code { display: block; padding: 8px 14px; overflow-wrap: anywhere; }
+.changes [data-kind=removed] { color: var(--fail); background: var(--fail-soft); }
+.changes [data-kind=added] { color: var(--pass); background: #dfefdc; }
+.metrics { justify-content: flex-start; column-gap: 32px; }
+.guard { padding-left: 14px; border-left: 3px solid var(--orange); margin-top: 24px; }
+.actions { border-top: 1px solid var(--ink); padding-top: 20px; }
+.actions button:last-child { margin-left: auto; }
+.note { margin-top: 16px; }
+@media (max-width: 740px) {
+  .header { padding-inline: 16px; }
+  .demo { padding: 20px 16px 42px; }
+  .split { grid-template-columns: 1fr; gap: 22px; }
+  .split h1 { font-size: 37px; }
+  .steps { margin: 16px 0; }
+  .steps button { text-align: center; font-size: 14px; }
+  .steps button span { display: none; }
+  .lead { font-size: 15px; }
+  .desk { padding: 16px 12px 24px; }
+  .slip { padding: 14px; font-size: 14px; }
+  .slip p { margin: 12px 0 6px; padding: 10px 0; }
+  .slip div:last-child { margin-top: 6px; padding-top: 10px; }
+  .toggle { margin-top: 16px; }
+  .table td, .table thead, .table tbody th { font-size: 13px; }
+  .table td, .table th { padding-inline: 4px; }
+  .table svg { display: block; }
+  .filter { font-size: 13px; }
+  .metrics { display: grid; gap: 4px; }
+}

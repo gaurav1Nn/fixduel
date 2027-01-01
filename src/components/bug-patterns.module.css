@@ -1,0 +1,28 @@
+.page { overflow-wrap:anywhere; }
+.page header { margin-bottom:24px; }
+.page h2 { font-size:21px; margin-bottom:8px; }
+.page h3 { font-size:18px; margin-bottom:6px; }
+.page pre { white-space:pre-wrap; background:#fbf9f4; border:1px solid var(--rule); border-radius:4px; padding:10px 12px; margin:6px 0 12px; font-size:13px; }
+.page small, .quiet { font-size:14px; color:var(--slate); }
+.form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; align-items:end; gap:14px; background:var(--bench); border-top:3px solid var(--ink); padding:20px; margin-bottom:28px; }
+.form label { font-size:14px; font-weight:600; min-width:0; }
+.form select, .form input { display:block; width:100%; min-height:42px; margin-top:4px; padding:8px 10px; border:1px solid var(--rule); border-radius:4px; background:#fbf9f4; color:var(--ink); font:inherit; font-weight:400; }
+.form > p { grid-column:1/-1; }
+.result { margin-bottom:32px; }
+.result ul { list-style:none; padding:0; margin:14px 0; display:grid; gap:14px; }
+.result li { padding:16px 18px; background:var(--bench); border-left:4px solid var(--rule); }
+.result li.repeat { border-color:var(--fail); }
+.result li p { margin-top:6px; }
+.similar { border-color:#b98a1d; }
+.existing { border-color:var(--slate); }
+.note { border-left:3px solid var(--rule); padding-left:12px; margin:10px 0; }
+.result details button { margin-top:4px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); gap:16px; }
+.pattern { background:var(--bench); padding:18px; }
+.pattern[data-muted] { opacity:.7; }
+.pattern pre.before { border-left:3px solid var(--fail); }
+.pattern pre.after { border-left:3px solid #2f7d4f; }
+.pattern button { margin-top:12px; }
+@media (max-width:760px) { .form { grid-template-columns:minmax(0,1fr); } }
+.watch { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; border-bottom:1px solid var(--rule); padding-bottom:20px; margin-bottom:28px; }
+.watch > div { flex:1 1 320px; min-width:0; }

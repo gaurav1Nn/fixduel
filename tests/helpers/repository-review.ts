@@ -1,0 +1,14 @@
+import type {Run} from '../../src/core/types';
+import {digest} from '../../src/core/policy';
+import {twoFileDiff} from './repository';
+
+export function reviewFixture():Run{
+  const revision='1'.repeat(40),at='2026-12-27T10:00:00.000Z';
+  const baseline={passed:false,startedAt:at,durationMs:20,suiteHash:'fixed-suite',trials:0,checks:[{id:'total',name:'Two $10 items cost $20',passed:false,detail:'Expected 20, observed 30',durationMs:0},{id:'receipt',name:'Receipt matches charged amount',passed:false,detail:'Expected USD 20, observed USD 21',durationMs:0}]};
+  const checked={...baseline,passed:true,checks:baseline.checks.map(c=>({...c,passed:true,detail:'Expected and observed values agree'}))};
+  const run:Run={id:'77777777-7777-4777-8777-777777777777',title:'Repair quantity and receipts',report:'Two $10 items cost $30 and the receipt displays $21.',fixture:'repository',createdAt:at,updatedAt:at,status:'ready',criteria:['Charge the exact quantity total.','Display the charged amount.'],backend:'local',agent:'codex',resources:[],cleanupPending:[],cancelRequested:false,isPublic:false,selectedCandidate:'a',sourceHash:'source',baseline,
+    repository:{id:'owned-pricing',name:'Owned pricing and receipts',revision,criteria:[],allowedPaths:['src/**'],protectedPaths:['tests/**'],checks:['typecheck','unit','build'],configurationHash:'config',suiteHash:'fixed-suite',budgets:{attempts:3,wallTimeMs:600000,commandTimeMs:10000,maxTokens:200000,maxDiffBytes:30000,maxFiles:8,maxSnapshotBytes:1000000}},
+    candidates:(['a','b'] as const).map(id=>({id,name:'Candidate '+id.toUpperCase(),strategy:id==='a'?'Minimal':'Invariant-focused',status:'passed',files:[{path:'src/price.mjs',content:'corrected'},{path:'src/receipt.mjs',content:'corrected'}],diff:twoFileDiff,patchHash:digest(twoFileDiff),evaluatedPatchHash:digest(twoFileDiff),evaluation:structuredClone(checked),tokens:100,durationMs:2000})),
+    repositoryReport:{version:1,profileId:'owned-pricing',profileHash:'profile',revision,sourceHash:'source',suiteHash:'fixed-suite',generation:'codex',status:'verified',report:'Repair quantity and receipts.',createdAt:at,durationMs:5000,tokens:200,usageKnown:true,baseline:{...baseline},candidates:(['a','b'] as const).map(id=>({id,strategy:id==='a'?'Minimal':'Invariant-focused',status:'verified',patchHash:digest(twoFileDiff),evaluatedPatchHash:digest(twoFileDiff),attempts:[{number:1,summary:'Correct the quantity multiplication and receipt amount.',tokens:100,model:'Codex · authenticated subscription',checks:['typecheck','unit','build'].map(name=>({name,argv:['node','check'],code:0,stdout:'',stderr:'',durationMs:1})),verification:structuredClone(checked),verificationChecks:['typecheck','unit','build'].map(name=>({name,argv:['node','check'],code:0,stdout:'',stderr:'',durationMs:1}))}]}))}};
+  return run;
+}

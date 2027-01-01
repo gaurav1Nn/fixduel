@@ -1,96 +1,423 @@
 'use client';
-import { useState,useEffect,useCallback,useRef } from 'react';
-import { Activity,ArrowDownToLine,ArrowRight,ArrowUpRight,BookOpen,Box,Check,CheckCheck,ChevronDown,ChevronRight,ChevronLeft, CircleHelp,Clock3,Code2,Command,ExternalLink,FileCode2,FileText,FlaskConical,GitBranch,GitCommitHorizontal,GitPullRequest,Layers,Link2,LoaderCircle,LockKeyhole,MoreHorizontal,Play,Plus,RefreshCw,Search,Settings2,ShieldCheck,Square,Terminal,Unplug,X,XCircle,Zap } from 'lucide-react';
-import {LatestRequest} from './latest-request';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import type { Run, RunEvent } from '@/core/types';
+import { RepairDemo } from './demo/repair-demo';
+import { Challenge } from './demo/challenge';
+import {Inbox} from './inbox';
+import {useBriefing} from './briefing';
+import {Usage} from './usage';
+import {BugPatterns} from './bug-patterns';
+import {PrReviews} from './pr-reviews';
+import {VoiceInput} from './voice-input';
+import { IssueIntake } from './issue-intake';
+import { RunView } from './run-view';
+import { RepositoryRunView } from './repository-run-view';
+import type {RepositorySummary} from '@/repository/catalog';
+import { Dialog, REPOSITORY, Status, passedCount, runStatus } from './shared';
+import { WrittenBest } from './written-best';
 import GitHubSetup from './github-setup';
-import type { Run,RunEvent,Candidate,Evaluation } from '@/core/types';
-type Integrations={owner:boolean;backend:'local'|'sprites';agent:string;sprites:boolean;model:boolean;github:boolean;box:boolean;voice:boolean};
-const active=['queued','baseline','repairing','evaluating'];
-const labels:Record<string,string>={awaiting_approval:'Needs approval',queued:'Queued',baseline:'Reproducing',repairing:'Repairing',evaluating:'Evaluating',ready:'Review ready',failed:'Failed',cancelled:'Cancelled',published:'Published'};
-const short=(v?:string)=>v?v.slice(0,9):'Pending';
-const elapsed=(ms?:number)=>ms===undefined?'—':ms<1000?`${ms}ms`:`${(ms/1000).toFixed(1)}s`;
-const artifact=(id:string,path:string)=>`/api/artifacts/${id}/${path}`;
-async function api(path:string,body?:unknown){const r=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw new Error(data.error||'Request failed.');return data;}
-export default function Workbench(){
-  const [runs,setRuns]=useState<Run[]>([]),[selected,setSelected]=useState<string>(),[run,setRun]=useState<Run>(),[events,setEvents]=useState<RunEvent[]>([]),[integrations,setIntegrations]=useState<Integrations>();
-  const [view,setView]=useState('runs'),[tab,setTab]=useState('overview'),[candidateTab,setCandidateTab]=useState<'a'|'b'>('a'),[modal,setModal]=useState<string>(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState('');
-  const [title,setTitle]=useState('Two people can book the final seat'),[report,setReport]=useState('When two users reserve the last seat at the same time, both bookings succeed. Fix the race, preserve idempotent requests, and keep cancellation and ownership checks working.'),[token,setToken]=useState(''),[approved,setApproved]=useState(false);
-  const gate=useRef(new LatestRequest());
-  function selectRun(id?:string,nextTab='overview'){
-    gate.current.select(id);setSelected(id);setRun(undefined);setEvents([]);setApproved(false);setTab(nextTab);setView('runs');
-  }
-  const refresh=useCallback(async()=>{
-    const ticket=gate.current.start(selected);if(ticket===undefined)return;
-    try{
-      const [list,info,detail]=await Promise.all([api('/api/runs'),api('/api/integrations'),selected?api(`/api/runs/${selected}`):Promise.resolve(undefined)]);
-      gate.current.commit(ticket,()=>{setRuns(list);setIntegrations(info);if(detail){setRun(detail.run);setEvents(detail.events);}});
-    }catch(e){gate.current.commit(ticket,()=>setError((e as Error).message));}
-  },[selected]);
-  useEffect(()=>{let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;const poll=async()=>{await refresh();if(!stopped)timer=setTimeout(()=>void poll(),1600);};void poll();return()=>{stopped=true;clearTimeout(timer);gate.current.invalidate();};},[refresh]);
-  async function perform(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn();await refresh();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
-  const create=()=>perform(async()=>{const r=await api('/api/runs',{title,report,fixture:'booking'});selectRun(r.id);setModal(undefined);});
-  const action=(action:string,extra:Record<string,unknown>={})=>perform(async()=>{await api(`/api/runs/${selected}/action`,{action,...extra});});
-  const candidate=run?.candidates.find(c=>c.id===candidateTab);
-  const needsOwner=integrations&&!integrations.owner;
-  const running=runs.find(r=>active.includes(r.status));
-  return <div className="shell">
-    <aside className="sidebar">
-      <a className="brand" href="/" aria-label="Proof home"><span className="brand-icon"><CheckCheck size={23} strokeWidth={2.5}/></span><span>proof<span className="brand-dot">.</span></span><span className="beta">beta</span></a>
-      <button className="workspace-button" onClick={()=>setModal('about')}><span className="avatar">G</span><span>Personal workspace<small>Release engineering</small></span><ChevronDown size={14}/></button>
-      <div className="nav-caption">Workspace</div>
-      <nav aria-label="Main navigation">
-        <button className={view==='runs'?'nav-item chosen':'nav-item'} onClick={()=>{setView('runs');}}><Layers size={18}/>Repair runs<span className="nav-count">{runs.length}</span></button>
-        <button className={view==='evidence'?'nav-item chosen':'nav-item'} onClick={()=>setView('evidence')}><ShieldCheck size={18}/>Evidence library</button>
-        <button className={view==='integrations'?'nav-item chosen':'nav-item'} onClick={()=>setView('integrations')}><Link2 size={18}/>Connections<span className="connection-dot"/></button>
-      </nav>
-      <div className="nav-caption recent-caption">Recent runs</div>
-      <div className="recent-runs">{runs.slice(0,5).map(r=><button key={r.id} onClick={()=>{selectRun(r.id);}} className={selected===r.id?'recent selected':'recent'}><span className={`tiny-status ${r.status}`}/><span>{r.title}</span></button>)}{!runs.length&&<p className="nav-empty">Your first repair starts here.</p>}</div>
-      <div className="sidebar-bottom"><div className="platform-note"><div className="fly-symbol">↗</div><div>Built for real execution<small>{integrations?.backend==='sprites'?'Fly.io Sprites connected':'Local fixture development'}</small></div></div><button className="nav-item" onClick={()=>setModal('about')}><BookOpen size={17}/>How Proof works<ArrowUpRight size={14}/></button><button className="profile" onClick={()=>setModal('access')}><span className="avatar profile-avatar">G</span><span>Gaurav’s workspace<small>{needsOwner?'Read-only access':'Owner access'}</small></span><Settings2 size={16}/></button></div>
-    </aside>
-    <main className="main">
-      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={13}/><strong>{view==='integrations'?'Connections':view==='evidence'?'Evidence library':'Repair runs'}</strong>{selected&&view==='runs'&&<><ChevronRight size={13}/><span className="crumb-id">{selected.slice(0,8)}</span></>}</div><div className="top-actions"><span className={`environment ${integrations?.backend==='sprites'?'cloud':''}`}><span/>{integrations?.backend==='sprites'?'Sprites environment':'Local environment'}</span><button className="icon-button" aria-label="How Proof works" onClick={()=>setModal('about')}><CircleHelp size={18}/></button></div></header>
-      {error&&<div className="error-banner" role="alert"><XCircle size={17}/><span>{error}</span>{/authentication/i.test(error)&&<button onClick={()=>setModal('access')}>Owner access</button>}<button aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
-      <div className="page-content">
-      {view==='runs'&&<>
-        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/>Personal AI release engineer</div><h1>{run?'Every fix needs proof.':'From reported bug to verified repair.'}</h1><p>Independent attempts. Unchanged tests. Evidence you can inspect.</p></div><button className="button primary" onClick={()=>setModal(needsOwner?'access':'new')}><Plus size={16}/>New repair run</button></div>
-        <div className="summary-strip"><div><span className="stat-icon"><GitBranch size={18}/></span><div><strong>{runs.length}</strong><span>Total runs</span></div></div><div><span className="stat-icon green"><ShieldCheck size={18}/></span><div><strong>{runs.filter(r=>r.candidates.some(c=>c.status==='passed')).length}</strong><span>Verified repairs</span></div></div><div><span className="stat-icon violet"><FlaskConical size={18}/></span><div><strong>{runs.reduce((n,r)=>n+r.candidates.filter(c=>c.evaluation).length,0)}</strong><span>Independent evaluations</span></div></div><div><span className="stat-icon amber"><Activity size={18}/></span><div><strong>{running?'1':'0'}</strong><span>Active now</span></div></div></div>
-        {!run?<>
-          <section className="start-panel"><div className="start-copy"><span className="section-kicker">The repair workbench</span><h2>Ship the fix.<br/>Keep the evidence.</h2><p>Give Proof a bug. It reproduces the failure, explores two repairs, and checks both against the same business rules.</p><button className="button primary" onClick={()=>setModal(needsOwner?'access':'new')}>Start with the booking fixture<ArrowRight size={16}/></button><span className="start-footnote"><LockKeyhole size={13}/>Owned synthetic fixture. No production data.</span></div><div className="pipeline-illustration"><div className="illustration-node input"><FileCode2 size={19}/><span>Reported bug</span><span className="node-badge">Input</span></div><div className="illustration-branch"><span/></div><div className="illustration-candidates"><div className="illustration-node"><span className="candidate-letter">A</span><span>Minimal repair</span><Code2 size={16}/></div><div className="illustration-node"><span className="candidate-letter b">B</span><span>Independent repair</span><Code2 size={16}/></div></div><div className="illustration-branch bottom"><span/></div><div className="illustration-node verified"><ShieldCheck size={19}/><span>Same acceptance tests</span><LockKeyhole size={14}/></div><div className="illustration-last"><span/><span>Review the proof. Approve the patch.</span></div></div></section>
-          <div className="list-header"><h2>Repair history <span>{runs.length}</span></h2><div className="search"><Search size={15}/><input aria-label="Search repair runs" placeholder="Find a run…" value={search} onChange={e=>setSearch(e.target.value)}/></div></div>
-          <div className="runs-table"><div className="table-head"><span>Repair run</span><span>Status</span><span>Checks</span><span>Created</span></div>{runs.filter(r=>r.title.toLowerCase().includes(search.toLowerCase())).map(r=><button className="table-row" key={r.id} onClick={()=>selectRun(r.id)}><span><span className="run-icon"><GitBranch size={17}/></span><span><strong>{r.title}</strong><small>gather/booking-fixture <span>#{r.id.slice(0,7)}</span></small></span></span><span><Status status={r.status}/></span><span>{r.candidates.find(c=>c.status==='passed')?.evaluation?.checks.length??'—'}</span><span>{new Date(r.createdAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})}<ChevronRight size={15}/></span></button>)}{!runs.length&&<div className="empty-table"><GitCommitHorizontal size={24}/><p>No repairs yet</p><span>Start a run to see actual execution and evidence here.</span></div>}</div>
-        </>:<>
-          <div className="run-heading"><div><button className="back-link" onClick={()=>{selectRun(undefined);}}><ChevronLeft size={14}/>All repair runs</button><div className="run-title"><h2>{run.title}</h2><Status status={run.status}/></div><div className="run-meta"><span><GitBranch size={13}/>gather/booking-fixture</span><span><GitCommitHorizontal size={13}/>{short(run.sourceHash)}</span><span><Clock3 size={13}/>{new Date(run.createdAt).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</span></div></div>{active.includes(run.status)&&<button className="button danger-subtle" disabled={busy} onClick={()=>action('cancel')}><Square size={13}/>Cancel run</button>}</div>
-          <div className="tabs" role="tablist">{['overview','evidence','changes','activity'].map(t=><button key={t} role="tab" aria-selected={tab===t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t[0].toUpperCase()+t.slice(1)}{t==='evidence'&&run.baseline&&<span>{1+run.candidates.filter(c=>c.evaluation).length}</span>}</button>)}</div>
-          {tab==='overview'&&<>
-            {run.status==='awaiting_approval'?<section className="approval-panel"><div className="panel-heading"><span className="large-icon"><ShieldCheck size={22}/></span><div><h3>Agree on correct behavior first.</h3><p>These checks stay fixed while both agents work.</p></div><span className="tag neutral">Approval required</span></div><div className="bug-report"><span>Reported behavior</span><p>{run.report}</p></div><div className="criteria-list">{run.criteria.map((c,i)=><div key={c}><span>{i+1}</span><p>{c}</p><LockKeyhole size={13}/></div>)}</div><div className="approval-footer"><label><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>These criteria describe the expected behavior.</label><button className="button primary" disabled={!approved||busy} onClick={()=>perform(async()=>{await api(`/api/runs/${selected}/action`,{action:'approve',criteria:run.criteria});await api(`/api/runs/${selected}/action`,{action:'start'});})}>{busy?<LoaderCircle size={15} className="spin"/>:<Play size={15}/>}Approve & start repair</button></div></section>:<>
-              <ExecutionGraph run={run}/>
-              {run.error&&<div className="run-error"><XCircle size={18}/><div><strong>Execution needs attention</strong><p>{run.error}</p></div></div>}
-              <div className="candidate-grid">{run.candidates.map(c=><CandidateCard key={c.id} run={run} candidate={c} onDetails={()=>{setCandidateTab(c.id);setTab('evidence');}} onSelect={()=>action('select',{candidate:c.id})}/>)}</div>
-              <div className="bottom-grid"><section className="panel"><div className="panel-title"><h3><ShieldCheck size={16}/>Baseline reproduction</h3>{run.baseline&&<span className={`tag ${run.baseline.reproduced?'red':'neutral'}`}>{run.baseline.reproduced?'Failure confirmed':'Inspect evidence'}</span>}</div>{run.baseline?<><div className="baseline-score"><strong>{run.baseline.checks.filter(c=>!c.passed).length}<span> / {run.baseline.checks.length}</span></strong><span>business checks failed before repair</span></div><p className="muted small">Both candidates are evaluated against this same suite.</p><button className="text-button" onClick={()=>setTab('evidence')}>Inspect baseline evidence<ArrowUpRight size={14}/></button></>:<div className="panel-empty"><Clock3 size={21}/><span>Waiting for baseline reproduction</span></div>}</section><section className="panel"><div className="panel-title"><h3><Activity size={16}/>Latest activity</h3><button className="text-button" onClick={()=>setTab('activity')}>View all<ArrowUpRight size={13}/></button></div><EventList events={events.slice(-4)} compact/></section></div>
-              {run.selectedCandidate&&run.candidates.some(c=>c.status==='passed')&&<div className="review-bar"><div><span className="review-check"><CheckCheck size={20}/></span><div><strong>A verified repair is ready for your review.</strong><span>Inspect the diff and evidence before approving publication.</span></div></div><div><a className="button secondary" href={artifact(run.id,`candidate-${run.selectedCandidate}.patch`)}><ArrowDownToLine size={15}/>Download patch</a>{run.publishedUrl&&<a className="button secondary" href={run.publishedUrl} target="_blank" rel="noreferrer"><ExternalLink size={15}/>Open pull request</a>}<button className="button primary" onClick={()=>setModal('publish')} disabled={busy||run.status==='published'}><GitPullRequest size={15}/>{run.status==='published'?'Published':'Review & publish'}</button></div></div>}
-            </>}
-          </>}
-          {tab==='evidence'&&<section className="panel evidence-panel"><div className="panel-title"><h3>Independent acceptance evidence</h3><span className="tag neutral">Fixed suite v1</span></div><p className="muted">Actual HTTP checks and browser artifacts. Each candidate is applied to a fresh baseline.</p><div className="segmented"><button className={candidateTab==='a'?'selected':''} onClick={()=>setCandidateTab('a')}>Candidate A</button><button className={candidateTab==='b'?'selected':''} onClick={()=>setCandidateTab('b')}>Candidate B</button></div><div className="evidence-columns"><div><div className="evidence-label">Before repair <Status status="failed"/></div><Checks evaluation={run.baseline}/>{run.baseline?.screenshot&&<a href={artifact(run.id,'baseline/screenshot.png')} target="_blank" rel="noreferrer"><img className="evidence-image" src={artifact(run.id,'baseline/screenshot.png')} alt="Actual baseline application screenshot"/></a>}</div><div><div className="evidence-label">{candidate?.name}<Status status={candidate?.status||'pending'}/></div><Checks evaluation={candidate?.evaluation}/>{candidate?.evaluation?.screenshot&&<a href={artifact(run.id,`${candidate.id}/screenshot.png`)} target="_blank" rel="noreferrer"><img className="evidence-image" src={artifact(run.id,`${candidate.id}/screenshot.png`)} alt="Actual repaired application screenshot"/></a>}{candidate?.evaluation?.trace&&<a className="button secondary" href={artifact(run.id,`${candidate.id}/trace.zip`)}><ArrowDownToLine size={14}/>Download browser trace</a>}</div></div></section>}
-          {tab==='changes'&&<section className="panel diff-panel"><div className="panel-title"><h3><FileCode2 size={16}/>Proposed source changes</h3><span className="tag neutral">booking.mjs</span></div><div className="segmented">{run.candidates.map(c=><button key={c.id} className={candidateTab===c.id?'selected':''} onClick={()=>setCandidateTab(c.id)}>{c.name}</button>)}</div>{candidate?.reasoning&&<p className="change-summary">{candidate.reasoning}</p>}<div className="diff-code">{candidate?.diff?candidate.diff.split('\n').map((line,i)=><div key={i} className={line.startsWith('+')?'added':line.startsWith('-')?'removed':line.startsWith('@@')?'hunk':''}><span>{i+1}</span><code>{line||' '}</code></div>):<div className="no-diff">The patch will appear after the agent completes a repair.</div>}</div>{candidate?.patchHash&&<p className="hash-line">Patch SHA-256 <code>{candidate.patchHash}</code></p>}</section>}
-          {tab==='activity'&&<section className="panel activity-panel"><div className="panel-title"><h3><Terminal size={17}/>Execution timeline</h3><span className="muted small">Persisted event history</span></div><EventList events={events}/></section>}
-        </>}
-      </>}
-      {view==='integrations'&&<><div className="page-heading"><div><div className="eyebrow">Your execution environment</div><h1>Connected with intention.</h1><p>Credentials stay with their provider. Each connection has one clear job.</p></div><button className="button secondary" onClick={()=>void refresh()}><RefreshCw size={15}/>Check readiness</button></div><div className="connection-banner"><ShieldCheck size={23}/><div><strong>{integrations?.backend==='sprites'?'Fly.io Sprites execution enabled':'Local fixture execution enabled'}</strong><p>{integrations?.backend==='sprites'?'Repairs run in separate Fly.io environments. Verify the available account allowance before starting.':'The current workspace runs the owned fixture in local processes. This is not VM isolation or a deployed hackathon entry.'}</p></div></div><GitHubSetup owner={!!integrations?.owner} onAccess={()=>setModal('access')} onConfigured={()=>void refresh()}/><div className="integration-grid">{[{name:'Fly.io Sprites',icon:Zap,ready:integrations?.sprites,description:'Separate repair environments, baseline checkpoints and clean evaluation.',config:'SPRITE_TOKEN or authenticated flyctl'},{name:'Repair model',icon:Command,ready:integrations?.model,description:integrations?.agent==='codex'?'Real repair generation through your authenticated Codex subscription.':integrations?.agent==='openai'?'Repair generation through the OpenAI Responses API. API key setup is deferred until the build is complete.':'Repair generation through a configured model connector.',config:integrations?.agent==='codex'?'codex login':integrations?.agent==='openai'?'OPENAI_API_KEY + PROOF_MODEL':'PROOF_MODEL_URL'},{name:'GitHub',icon:GitBranch,ready:integrations?.github,description:'Publish an explicitly approved patch to an owned fixture repository.',config:'PROOF_GITHUB_GATEWAY + PROOF_GITHUB_REPO'},{name:'Evidence archive',icon:Box,ready:true,description:'Download actual test reports, patch files, screenshots and browser traces from each run.',config:'Stored locally with the durable run history'}].map(x=><section className="panel integration-card" key={x.name}><div><span className="integration-icon"><x.icon size={22}/></span><Status status={x.ready?'passed':'pending'}/></div><h3>{x.name}</h3><p>{x.description}</p><code>{x.config}</code></section>)}</div></>}
-      {view==='evidence'&&<><div className="page-heading"><div><div className="eyebrow">Recorded from actual execution</div><h1>Evidence, all in one place.</h1><p>Every report is bound to a source baseline, a patch and an acceptance suite.</p></div></div><div className="evidence-library">{runs.filter(r=>r.baseline).map(r=><button className="panel library-item" key={r.id} onClick={()=>{selectRun(r.id,'evidence');}}><span className="large-icon"><FileText size={24}/></span><div><h3>{r.title}</h3><p>{r.candidates.filter(c=>c.evaluation).length} candidate evaluations · {new Date(r.createdAt).toLocaleDateString()}</p></div><ChevronRight size={19}/></button>)}{!runs.some(r=>r.baseline)&&<div className="empty-table"><ShieldCheck size={32}/><p>No evidence recorded yet</p><span>Complete a baseline reproduction to create the first evidence report.</span></div>}</div></>}
-      <footer className="page-footer"><span><span className="tiny-status passed"/>All verdicts come from executed checks.</span><span>Proof / a personal release engineer</span></footer>
-      </div>
-    </main>
-    {modal&&<div className="modal-backdrop" onClick={()=>setModal(undefined)}><section className={`modal ${modal==='new'?'wide':''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" aria-label="Close dialog" onClick={()=>setModal(undefined)}><X size={19}/></button>
-      {modal==='new'&&<><span className="large-icon"><GitBranch size={25}/></span><h2 id="modal-title">Give the bug a fair test.</h2><p>Start with an owned fixture. You’ll review the expected behavior before any repair runs.</p><label className="field">Repository<div className="fixture-field"><FileCode2 size={18}/><strong>gather / booking-fixture</strong><span className="tag neutral">Owned demo</span></div></label><label className="field">Run title<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160}/></label><label className="field">What goes wrong?<textarea rows={4} value={report} onChange={e=>setReport(e.target.value)} maxLength={5000}/></label><div className="modal-note"><ShieldCheck size={17}/><span>The fixture contains a deliberate concurrency bug. Tests and evidence are real. This run uses {integrations?.backend==='sprites'?'Fly.io Sprites':'local development processes'}.</span></div><div className="modal-footer"><button className="button secondary" onClick={()=>setModal(undefined)}>Cancel</button><button className="button primary" disabled={busy||!title.trim()||!report.trim()} onClick={create}>{busy?<LoaderCircle size={15} className="spin"/>:<ArrowRight size={15}/>}Review acceptance criteria</button></div></>}
-      {modal==='access'&&<><span className="large-icon"><LockKeyhole size={24}/></span><h2 id="modal-title">Owner access</h2><p>Public visitors can inspect evidence. Starting repairs and publishing patches require the owner token configured on this server.</p><label className="field">Owner token<input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off"/></label><div className="modal-footer"><button className="button primary" disabled={!token||busy} onClick={()=>perform(async()=>{await api('/api/session',{token});setToken('');setModal(undefined);})}>Unlock workspace<ArrowRight size={15}/></button></div></>}
-      {modal==='publish'&&run&&<><span className="large-icon"><GitPullRequest size={24}/></span><h2 id="modal-title">Approve this exact patch.</h2><p>Proof will create a reviewable pull request. It will never merge automatically.</p><div className="publication-detail"><span>Selected repair</span><strong>Candidate {run.selectedCandidate?.toUpperCase()}</strong><span>Destination</span><strong>{run.publicationTarget?`${run.publicationTarget.repo} · ${run.publicationTarget.base}`:'Connect GitHub before creating a new run'}</strong><span>Release manifest</span><code>{short(run.candidates.find(c=>c.id===run.selectedCandidate)?.releaseHash)}</code><span>Patch digest</span><code>{short(run.candidates.find(c=>c.id===run.selectedCandidate)?.patchHash)}</code></div>{!integrations?.github&&<div className="modal-note warning"><Unplug size={18}/><span>Choose a verified GitHub fixture in Connections before creating a new repair run. <button className="text-button" onClick={()=>{setModal(undefined);setView('integrations');}}>Open GitHub setup<ArrowRight size={13}/></button></span></div>}<div className="modal-footer"><button className="button secondary" onClick={()=>setModal(undefined)}>Keep reviewing</button><button className="button primary" disabled={busy||!integrations?.github||!run.publicationTarget} onClick={()=>perform(async()=>{const c=run.candidates.find(c=>c.id===run.selectedCandidate)!;await api(`/api/runs/${run.id}/action`,{action:'publish',candidate:c.id,hash:c.patchHash,releaseHash:c.releaseHash});setModal(undefined);})}>Approve & publish<GitPullRequest size={15}/></button></div></>}
-      {modal==='about'&&<><span className="large-icon"><CheckCheck size={24}/></span><h2 id="modal-title">A repair you can inspect.</h2><p>Proof reproduces a bug, asks for two independent repairs, and evaluates each against the same fixed business checks.</p><ol className="about-steps"><li>Confirm what correct behavior means.</li><li>Watch the original application fail.</li><li>Compare genuine model-generated patches.</li><li>Inspect external tests, traces and screenshots.</li><li>Approve the exact patch before publication.</li></ol><div className="modal-note"><CircleHelp size={17}/><span>Passing checks demonstrate the tested scenarios. They do not certify every possible behavior. Runtime connections and failures are shown honestly.</span></div></>}
-      {error&&<div className="modal-error" role="alert">{error}</div>}
-    </section></div>}
-  </div>;
+import type { Duel } from '@/repository/repairers';
+import type { ClaudeAccess } from '@/repository/claude';
+
+type Integrations = { owner: boolean; backend: 'local' | 'sprites'; agent: string; sprites: boolean; model: boolean; github: boolean; githubConnected?: boolean; repository?: string; branch?: string; codex?: boolean; claude?: ClaudeAccess };
+type Modal = 'new' | 'access' | 'publish';
+
+/** The server answered and said no. Anything else means it could not be reached. */
+class ApiError extends Error {}
+async function api(path: string, body?: unknown, signal?: AbortSignal) {
+  const response = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : undefined);
+  const data = await response.json();
+  if (!response.ok) throw new ApiError(data.error || 'The request failed.');
+  return data;
 }
-function Status({status}:{status:string}){const kind=['passed','published'].includes(status)?'green':['failed','error'].includes(status)?'red':active.includes(status)||status==='repairing'?'violet':status==='ready'?'green':'neutral';return <span className={`tag ${kind}`}>{active.includes(status)||status==='repairing'?<LoaderCircle size={11} className="spin"/>:['passed','published'].includes(status)?<Check size={11}/>:<span className="status-dot"/>}{labels[status]||({passed:'Passed',pending:'Pending',error:'Error'} as Record<string,string>)[status]||status}</span>;}
-function ExecutionGraph({run}:{run:Run}){const nodes=[{key:'baseline',label:'Reproduce',icon:Search,done:!!run.baseline},{key:'repairing',label:'Two repairs',icon:GitBranch,done:run.candidates.every(c=>!['pending','repairing'].includes(c.status))},{key:'evaluating',label:'Verify independently',icon:ShieldCheck,done:run.candidates.every(c=>['passed','failed','error'].includes(c.status))},{key:'ready',label:'Review & approve',icon:GitPullRequest,done:run.status==='published'}];return <section className="execution-panel"><div className="panel-title"><h3>Execution pipeline</h3><span className="muted small">{run.backend==='sprites'?'Isolated Fly.io Sprites':'Owned local fixture processes'}</span></div><div className="execution-flow">{nodes.map((n,i)=><div className="flow-item" key={n.key}><div className={`flow-node ${n.done?'done':run.status===n.key?'current':''}`}>{n.done?<Check size={18}/>:run.status===n.key?<LoaderCircle size={19} className="spin"/>:<n.icon size={18}/>}</div><div><strong>{n.label}</strong><span>{n.done?'Complete':run.status===n.key?'In progress':'Waiting'}</span></div>{i<nodes.length-1&&<div className={`flow-connector ${n.done?'done':''}`}/>}</div>)}</div></section>;}
-function CandidateCard({run,candidate:c,onDetails,onSelect}:{run:Run;candidate:Candidate;onDetails:()=>void;onSelect:()=>void}){const count=c.evaluation?.checks.filter(x=>x.passed).length;return <section className={`candidate-card ${run.selectedCandidate===c.id?'recommended':''}`}><div className="candidate-header"><div><span className={`candidate-letter ${c.id==='b'?'b':''}`}>{c.id.toUpperCase()}</span><div><h3>{c.name}</h3><span>{c.strategy}</span></div></div><Status status={c.status}/></div><div className="candidate-body"><p>{c.reasoning||c.error||(c.status==='repairing'?'The model is generating a genuine source repair.':'An independent attempt starts after the baseline failure is confirmed.')}</p><div className="candidate-metrics"><div><span>Acceptance checks</span><strong>{count===undefined?'—':`${count}/${c.evaluation!.checks.length}`}{c.status==='passed'&&<Check size={13}/>}</strong></div><div><span>Repair time</span><strong>{elapsed(c.durationMs)}</strong></div><div><span>Model tokens</span><strong>{c.tokens?.toLocaleString()||'—'}</strong></div></div>{c.patchHash&&<div className="patch-ref"><GitCommitHorizontal size={13}/><code>{short(c.patchHash)}</code><span>{c.files.length} file changed</span>{run.selectedCandidate===c.id&&<span className="selected-label"><Check size={12}/>Selected</span>}</div>}</div><div className="candidate-footer"><button className="text-button" onClick={onDetails}>Inspect evidence<ArrowUpRight size={13}/></button>{c.previewUrl?<a className="text-button" href={c.previewUrl} target="_blank" rel="noreferrer">Open preview<ExternalLink size={13}/></a>:c.status==='passed'&&run.status==='ready'?<button className="text-button" onClick={onSelect}>{run.selectedCandidate===c.id?'Start preview':'Select repair'}<Check size={13}/></button>:<span className="muted small">{c.status==='pending'?'Waiting for execution':c.model||''}</span>}</div></section>;}
-function Checks({evaluation}:{evaluation?:Evaluation}){if(!evaluation)return <div className="panel-empty"><Clock3 size={22}/><span>Evaluation has not completed.</span></div>;return <div className="checks">{evaluation.checks.map(c=><details key={c.id} className={c.passed?'check passed':'check failed'}><summary>{c.passed?<Check size={15}/>:<X size={15}/>}<span>{c.name}</span><small>{elapsed(c.durationMs)}</small><ChevronDown size={13}/></summary><p>{c.detail}</p></details>)}{evaluation.infrastructureError&&<p className="modal-error">{evaluation.infrastructureError}</p>}<p className="suite-hash"><LockKeyhole size={12}/>Suite {short(evaluation.suiteHash)} · {evaluation.trials} race trials</p></div>;}
-function EventList({events,compact=false}:{events:RunEvent[];compact?:boolean}){if(!events.length)return <div className="panel-empty"><Clock3 size={20}/><span>No execution events yet.</span></div>;return <div className={`event-list ${compact?'compact':''}`}>{events.map(e=><div className={`event ${e.level}`} key={e.id}><span className="event-dot"/><div><p>{e.message}</p>{!compact&&<span>{e.stage}</span>}</div><time>{new Date(e.at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:compact?undefined:'2-digit'})}</time></div>)}</div>;}
+
+// Each run has its own address (#/runs/<id>), so refresh, Back and shared links work.
+const readRoute = () => {
+  const [page, id] = window.location.hash.replace(/^#\/?/, '').split('/');
+  return { page: page === 'connections'||page==='inbox'||page==='usage'||page==='patterns'||page==='reviews' ? page : 'runs', id: page === 'runs' ? id : undefined };
+};
+const go = (path: string) => { window.location.hash = `/${path}`; };
+const INTRO_KEY = 'proof-intro-hidden';
+
+export default function Workbench() {
+  const [route, setRoute] = useState<{ page: string; id?: string }>({ page: 'runs' });
+  const [runs, setRuns] = useState<Run[]>();
+  const [detail, setDetail] = useState<{ run: Run; events: RunEvent[] }>();
+  const [integrations, setIntegrations] = useState<Integrations>();
+  const [initialProfile,setInitialProfile]=useState('');
+  const [modal, setModal] = useState<Modal>();
+  const [error, setError] = useState('');
+  const [disconnected, setDisconnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
+  const [introHidden, setIntroHidden] = useState(false);
+  const reqIdRef = useRef(0);
+  const routeIdRef = useRef<string | undefined>(undefined);
+  routeIdRef.current = route.id;
+
+  useEffect(() => {
+    const sync = () => { setRoute(readRoute()); setModal(undefined); setError(''); window.scrollTo(0, 0); };
+    sync();
+    setIntroHidden(localStorage.getItem(INTRO_KEY) === '1');
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (routeIdRef.current !== route.id) return;
+    const reqId = ++reqIdRef.current;
+    const id = route.id;
+    try {
+      const [list, info] = await Promise.all([api('/api/runs'), api('/api/integrations')]);
+      if (reqId !== reqIdRef.current) return;
+      setRuns(list);
+      setIntegrations(info);
+      setDisconnected(false);
+      if (id) {
+        const nextDetail = await api(`/api/runs/${encodeURIComponent(id)}`);
+        if (reqId !== reqIdRef.current || routeIdRef.current !== id) return;
+        // Preserve expanded evidence while polling an identical snapshot. Any changed bytes
+        // must still invalidate the previous verification, even with an unchanged timestamp.
+        setDetail(previous=>previous&&JSON.stringify(previous.run)===JSON.stringify(nextDetail.run)
+          ? {...nextDetail,run:previous.run}:nextDetail);
+      }
+    } catch (e) {
+      if (reqId !== reqIdRef.current) return;
+      if (e instanceof ApiError) { setDisconnected(false); setError(e.message); } else setDisconnected(true);
+    }
+  }, [route.id]);
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      await refresh();
+      if (!stopped) timer = setTimeout(poll, 1600);
+    };
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); reqIdRef.current++; };
+  }, [refresh]);
+
+  async function perform(work: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    try { await work(); await refresh(); } catch (e) { setError(e instanceof ApiError ? e.message : 'The server could not be reached. Try again.'); } finally { setBusy(false); }
+  }
+  const act = (action: string, extra: Record<string, unknown> = {}) => api(`/api/runs/${route.id}/action`, { action, ...extra });
+  const setIntro = (hidden: boolean) => { setIntroHidden(hidden); localStorage.setItem(INTRO_KEY, hidden ? '1' : '0'); };
+
+  const briefing=useBriefing(!!integrations?.owner,route.page==='inbox');
+  const visitor = !!integrations && !integrations.owner;
+  const run = route.id && detail?.run.id === route.id ? detail.run : undefined;
+  const newRun = () => { setInitialProfile(''); setError(''); setModal(visitor ? 'access' : 'new'); };
+  const close = () => { setModal(undefined); setError(''); };
+  const DetailView = run?.repository ? RepositoryRunView : RunView;
+  const found = (runs || []).filter(r => r.title.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <>
+      <header className="topbar">
+        <a className="wordmark" href="#/">Fixduel</a>
+        <nav aria-label="Main">
+          <a href="#/" aria-current={route.page === 'runs' ? 'page' : undefined}>Duels</a>
+          {integrations?.owner&&<a href="#/inbox" aria-current={route.page==='inbox'?'page':undefined}>Inbox{briefing.attention>0&&<span aria-hidden className="inbox-count"
+            title={briefing.attention===1?'1 report needs attention':briefing.attention+' reports need attention'}>{briefing.attention}</span>}</a>}
+          {integrations?.owner&&<a href="#/patterns" aria-current={route.page==='patterns'?'page':undefined}>Déjà Bug</a>}
+          {integrations?.owner&&<a href="#/reviews" aria-current={route.page==='reviews'?'page':undefined}>PR reviews</a>}
+          {integrations?.owner&&<a href="#/usage" aria-current={route.page==='usage'?'page':undefined}>Usage</a>}
+          <a href="#/connections" aria-current={route.page === 'connections' ? 'page' : undefined}>Connections</a>
+        </nav>
+        {integrations && (visitor
+          ? <button className="button small" onClick={() => setModal('access')}>Sign in</button>
+          : <span className="signed-in">Owner access</span>)}
+      </header>
+
+      {disconnected && <div className="banner" role="status">Disconnected from server. Trying again every few seconds.</div>}
+      {error && !disconnected && !modal && (!route.id || run) && (
+        <div className="banner" role="alert">
+          <span>{error}</span>
+          {/authentication/i.test(error) && <button className="link" onClick={() => setModal('access')}>Sign in</button>}
+          <button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={18} /></button>
+        </div>
+      )}
+
+      <main>
+        {run?.status==='awaiting_approval'&&run.blocker&&integrations?.owner&&<p role="status" className="problem">Blocked · {run.blocker} <a href="#/inbox">Manage in inbox</a></p>}
+        {route.page==='reviews'?(!integrations?<p>Loading PR reviews…</p>:visitor?
+          <button className="button" onClick={()=>setModal('access')}>Sign in to view PR reviews</button>:<PrReviews/>)
+        : route.page==='patterns'?(!integrations?<p>Loading bug patterns…</p>:visitor?
+          <button className="button" onClick={()=>setModal('access')}>Sign in to view bug patterns</button>:<BugPatterns/>)
+        : route.page==='usage'?(!integrations?<p>Loading usage…</p>:visitor?
+          <button className="button" onClick={()=>setModal('access')}>Sign in to view usage</button>:<Usage/>)
+        : route.page==='inbox' ? (!integrations?<p>Loading inbox…</p>:visitor?
+          <button className="button" onClick={()=>setModal('access')}>Sign in to view inbox</button>:
+          <Inbox briefing={briefing} onAssign={id=>{setInitialProfile(id);setError('');setModal('new');}}/>)
+        : route.page === 'connections' ? <Connections integrations={integrations} onAccess={() => setModal('access')} onConfigured={() => void refresh()} /> : route.id ? (run
+          ? <DetailView
+              key={run.id}
+              run={run}
+              events={detail!.events}
+              busy={busy||!!run.blocker}
+              isOwner={!!integrations?.owner}
+              onBack={() => go('')}
+              onApprove={() => perform(async () => { await act('approve', { criteria: run.criteria }); await act('start'); })}
+              onCancel={() => perform(async () => { await act('cancel'); })}
+              onSelect={candidate => perform(async () => { await act('select', { candidate }); })}
+              onTogglePublic={() => perform(async () => { await act('visibility', { isPublic: !run.isPublic }); })}
+              onPublish={() => setModal('publish')}
+            />
+          : <p className="empty">{error ? <>This duel is not available. <a href="#/">See all duels</a></> : 'Loading this duel…'}</p>
+        ) : <>
+          {!introHidden && (
+            <section className="intro">
+              <h1>Two fixes enter. <br /><span className="marked">The <WrittenBest /> one ships.</span></h1>
+              <div className="intro-copy">
+                <p>Fixduel brings your bug back, has AI write two fixes, and puts both through the same checks. You decide what goes to GitHub.</p>
+                <div className="intro-actions">
+                  <button className="button primary" onClick={newRun}>Start a duel</button>
+                  <a className="button" href="/demo">View demo</a>
+                  <button className="link" onClick={() => setIntro(true)}>Hide this</button>
+                </div>
+              </div>
+              <figure className="intro-demo">
+                <RepairDemo />
+                <figcaption>Illustration: two people grab the last seat at the same moment. Real results are in the duels below.</figcaption>
+              </figure>
+            </section>
+          )}
+
+          <Challenge />
+          <div className="list-head">
+            <h2>Duels</h2>
+            {(runs?.length || 0) > 5 && <input type="search" aria-label="Search duels" placeholder="Search duels" value={search} onChange={e => setSearch(e.target.value)} />}
+            {introHidden && <a className="link" href="/demo">View demo</a>}
+            {introHidden && <button className="link" onClick={() => setIntro(false)}>How it works</button>}
+            {introHidden && <button className="button primary" onClick={newRun}>Start a duel</button>}
+          </div>
+          {!runs ? <p className="empty">Loading duels…</p> : !runs.length ? <p className="empty">No duels yet. Start one to bring a bug back and see two fixes face it.</p> : !found.length ? <p className="empty">No duels match “{search}”.</p> : (
+            <div className="runs-table">
+              <div className="table-head" aria-hidden><span>Bug</span><span>Original</span><span>Fix A</span><span>Fix B</span><span>Status</span><span>Date</span></div>
+              {found.map(r => (
+                <button className="table-row" key={r.id} onClick={() => go(`runs/${r.id}`)}>
+                  <strong>{r.title}</strong>
+                  <Score label="Original" evaluation={r.baseline} />
+                  {r.candidates.map(c => <Score key={c.id} label={`Fix ${c.id.toUpperCase()}`} evaluation={c.evaluation} none={c.status === 'error' ? 'No patch' : undefined} />)}
+                  <span><Status status={runStatus(r)} /></span>
+                  <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+                </button>
+              ))}
+            </div>
+          )}
+        </>}
+      </main>
+
+      {modal === 'new' && <NewRun initialProfile={initialProfile} busy={busy} error={error} cloud={integrations?.backend === 'sprites'} codex={integrations?.codex} claude={integrations?.claude} onClose={close} onEdit={() => setError('')} onCreate={(draft, signal) => perform(async () => {
+        try {
+          const created = await api('/api/runs', draft, signal);
+          if (signal.aborted) return;
+          setModal(undefined);
+          go(`runs/${created.id}`);
+        } catch (error) {
+          if (!signal.aborted) throw error;
+        }
+      })} />}
+      {modal === 'access' && <Access busy={busy} error={error} onClose={close} onSubmit={token => perform(async () => { await api('/api/session', { token }); setModal(undefined); })} />}
+      {modal === 'publish' && run && <Publish run={run} integrations={integrations} busy={busy} error={error} onClose={close} onPublish={() => perform(async () => {
+        const chosen = run.candidates.find(c => c.id === run.selectedCandidate)!;
+        const repo = run.approvedRepo || run.repository?.github?.repo || integrations?.repository;
+        const base = run.approvedBase || run.repository?.github?.base || integrations?.branch || 'main';
+        await act('publish', { candidate: chosen.id, hash: chosen.patchHash, approveDestination: true, repo, base });
+        setModal(undefined);
+      })} />}
+    </>
+  );
+}
+
+function Score({ label, evaluation, none }: { label: string; evaluation?: Run['baseline']; none?: string }) {
+  if (!evaluation) return <span className={`score ${none ? '' : 'blank'}`}>{none && <span className="score-label">{label} </span>}{none || ''}</span>;
+  return <span className={`score ${evaluation.passed ? 'pass' : 'fail'}`}><span className="score-label">{label} </span>{passedCount(evaluation)} of {evaluation.checks.length}</span>;
+}
+
+const writerAccess = (duel: Duel, claude?: ClaudeAccess) => {
+  const account = claude === 'api-key' ? 'your Anthropic API key' : 'your Claude account';
+  return duel === 'codex' ? 'your Codex account' : duel === 'claude' ? account : account + ' and your Codex account';
+};
+type TestPlan = 'quick' | 'codex' | 'replay' | 'registered' | 'ci';
+type NewRunDraft =
+  | { fixture: 'booking'; title: string; report: string }
+  | { profileId: string; title: string; report: string; qa?: 'quick' | 'codex' | 'ci'; duel?: Duel }
+  | { profileId: string; qa: 'replay' };
+const bookingTitle = 'Two people can book the final seat';
+const bookingReport = 'When two users reserve the last seat at the same time, both bookings succeed. Fix the race, preserve idempotent requests, and keep cancellation and ownership checks working.';
+
+interface NewRunProps {
+  initialProfile:string;
+  busy: boolean;
+  error: string;
+  cloud: boolean;
+  codex?: boolean;
+  claude?: ClaudeAccess;
+  onClose: () => void;
+  onEdit: () => void;
+  onCreate: (draft: NewRunDraft, signal: AbortSignal) => void;
+}
+
+function NewRun({ initialProfile,busy, error, cloud, codex, claude, onClose, onEdit, onCreate }: NewRunProps) {
+  const [title, setTitle] = useState(initialProfile?'Repair repository behavior':bookingTitle);
+  const [report, setReport] = useState(initialProfile?'':bookingReport);
+  const [profiles,setProfiles]=useState<(RepositorySummary & { memoryCount?: number })[]>([]);
+  const [profileId,setProfileId]=useState(initialProfile);
+  const [plan, setPlan] = useState<TestPlan>('quick');
+  const [choice, setChoice] = useState<Duel>();
+  const [profileError,setProfileError]=useState('');
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(()=>{let stopped=false;api('/api/repositories').then(list=>{if(!stopped)setProfiles(list);}).catch(error=>{if(!stopped)setProfileError(error.message);});return()=>{stopped=true;};},[]);
+  const selected=profiles.find(profile=>profile.id===profileId);
+  const supportsQA = selected?.id === 'owned-pricing' || selected?.id === 'owned-booking';
+  const memoryCount = selected?.memoryCount ?? 0;
+  const savedCases = memoryCount + (memoryCount === 1 ? ' saved case' : ' saved cases');
+  const replay = supportsQA && plan === 'replay' && memoryCount > 0;
+  // Only a server that knows Codex is signed out reports false. Older ones leave it unset.
+  const ready: Record<Duel, boolean> = { codex: codex !== false, 'claude-codex': !!claude && codex !== false, claude: !!claude };
+  const duel = choice ?? (!ready.codex && ready.claude ? 'claude' : 'codex');
+  const canCreate = !busy && (!profileId||!!selected) && (replay || !!(title.trim() && report.trim()));
+
+  function chooseProfile(id: string) {
+    setProfileId(id);
+    setPlan('quick');
+    setTitle(id ? 'Repair repository behavior' : bookingTitle);
+    setReport(id ? '' : bookingReport);
+  }
+
+  function submit() {
+    if (!canCreate) return;
+    request.current = new AbortController();
+    const { signal } = request.current;
+    if (!profileId) return onCreate({ title, report, fixture: 'booking' }, signal);
+    if (replay) return onCreate({ profileId, qa: 'replay' }, signal);
+    const qa = plan === 'ci' || (supportsQA && (plan === 'quick' || plan === 'codex')) ? plan : undefined;
+    onCreate({ title, report, profileId, qa, ...(duel === 'codex' ? {} : { duel }) }, signal);
+  }
+
+  return (
+    <Dialog title="New duel" onClose={onClose}>
+      <form onSubmit={e => { e.preventDefault(); submit(); }} onChange={onEdit}>
+        <label className="field">Repository
+          <select aria-label="Repository" value={profileId} disabled={busy} onChange={event => chooseProfile(event.target.value)}>
+            <option value="">Booking demonstration</option>
+            {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+          </select>
+        </label>
+        {selected ? <p className="repository-commit">Source commit <code>{selected.revision}</code>. {selected.execution==='sprites'?'Checks send a copy of this commit and the approved suite to disposable Sprite workers. Usage charges may apply.':replay ? 'Checks run locally on this server.' : 'Repairs run locally on this server using '+writerAccess(duel, claude)+'.'}</p> : <p>This runs on <code>{REPOSITORY}</code>, a sample booking app with a real double-booking bug and made-up users. {cloud ? 'It runs on Fly.io Sprites.' : 'It runs on this computer.'}</p>}
+        {profileError&&<p className="problem">Approved repository profiles could not be loaded. {profileError}</p>}
+        {supportsQA && <>
+          <label className="field">Test plan
+            <select aria-label="Test plan" disabled={busy} value={plan} onChange={e => setPlan(e.target.value as TestPlan)}>
+              <option value="quick">Quick · use reported inputs</option>
+              <option value="codex">Codex QA · add edge cases</option>
+              <option value="ci">Investigate failing CI</option>
+              {memoryCount > 0 && <option value="replay">Replay saved cases</option>}
+              <option value="registered">{memoryCount ? 'Registered and saved checks' : 'Registered checks only'}</option>
+            </select>
+          </label>
+          {plan === 'quick' && <p>Build a test locally from one example in your report. Try {profileId === 'owned-pricing'
+            ? <>“3 items at $12.49” or “receipt for $20”.</>
+            : <>“4 people book the last seat”, “3 retries” or “4 cancellations”.</>}</p>}
+          {plan === 'codex' && <p>Continuing sends your report for one extra Codex call to propose a test and edge cases. Repairs wait for your approval.</p>}
+          {replay && <p>After you approve the rules, check {savedCases} against this commit. No model calls or repairs.</p>}
+          {!replay && memoryCount > 0 && <p>Includes {savedCases} from previously verified fixes.</p>}
+        </>}
+        {selected&&!supportsQA&&<label className="field"><input type="checkbox" checked={plan==='ci'} disabled={busy} onChange={e=>setPlan(e.target.checked?'ci':'registered')}/> Investigate failing CI</label>}
+        {selected && !replay && <>
+          <label className="field">Who writes the fixes
+            <select aria-label="Who writes the fixes" disabled={busy} value={duel} onChange={e => setChoice(e.target.value as Duel)}>
+              <option value="codex" disabled={!ready.codex}>Codex for both</option>
+              <option value="claude-codex" disabled={!ready['claude-codex']}>Claude vs Codex</option>
+              <option value="claude" disabled={!ready.claude}>Claude for both</option>
+            </select>
+          </label>
+          {duel === 'claude-codex' && <p>Claude writes Fix A and Codex writes Fix B. Both face the same checks.</p>}
+          {claude === false && <p>To use Claude, run <code>claude auth login</code> on this server or set <code>ANTHROPIC_API_KEY</code>.</p>}
+          {!ready.codex && <p>To use Codex, run <code>codex login</code> on this server.</p>}
+        </>}
+        {plan==='ci'&&<p>Run the registered project checks {selected?.execution==='sprites'?'on Sprites':'locally'} after approval. Only a failing command starts a repair. Describe the failure below.</p>}
+        {!replay && <>
+          <IssueIntake key={profileId} profileId={profileId} disabled={busy} onImport={(nextTitle, nextReport) => { onEdit(); setTitle(nextTitle); setReport(nextReport); }} />
+          <label className="field">Title<input value={title} disabled={busy} onChange={e => setTitle(e.target.value)} maxLength={160} required /></label>
+          <VoiceInput key={'speech-'+profileId} disabled={busy} onUse={text=>{onEdit();setReport(text);}}/>
+          <label className="field">What goes wrong?<textarea rows={5} value={report} disabled={busy} onChange={e => setReport(e.target.value)} maxLength={5000} required /></label>
+        </>}
+        {busy && plan === 'codex' && <p role="status">Codex is drafting the test and edge cases…</p>}
+        {error && <p className="problem" role="alert">{error}</p>}
+        <footer className="dialog-foot">
+          <button type="button" className="button" onClick={onClose}>{busy ? 'Close' : 'Cancel'}</button>
+          <button className="button primary" disabled={!canCreate}>Continue to the rules</button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}
+
+function Access({ busy, error, onClose, onSubmit }: { busy: boolean; error: string; onClose: () => void; onSubmit: (token: string) => void }) {
+  const [token, setToken] = useState('');
+  return (
+    <Dialog title="Owner sign-in" onClose={onClose}>
+      <form onSubmit={e => { e.preventDefault(); onSubmit(token); }}>
+        <p>Anyone can look at public duels. Starting one or publishing a fix needs the owner token set on this server.</p>
+        <label className="field">Owner token<input type="password" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" required /></label>
+        {error && <p className="problem" role="alert">{error}</p>}
+        <footer className="dialog-foot"><button className="button primary" disabled={!token || busy}>Sign in</button></footer>
+      </form>
+    </Dialog>
+  );
+}
+
+function Publish({ run, integrations, busy, error, onClose, onPublish }: { run: Run; integrations?: Integrations; busy: boolean; error: string; onClose: () => void; onPublish: () => void }) {
+  const chosen = run.candidates.find(c => c.id === run.selectedCandidate);
+  const connected = !!(integrations?.github || integrations?.githubConnected);
+  const repository = run.approvedRepo || run.repository?.github?.repo || integrations?.repository;
+  return (
+    <Dialog title={`Publish fix ${run.selectedCandidate?.toUpperCase()}`} onClose={onClose}>
+      <p>This opens a pull request with exactly the patch that was checked. You still merge it yourself on GitHub.</p>
+      <dl className="facts">
+        <div><dt>Destination</dt><dd>{repository ? `${repository} (${run.approvedBase || run.repository?.github?.base || integrations?.branch || 'main'})` : 'No repository is set on the server'}</dd></div>
+        <div><dt>Files changed</dt><dd>{chosen?.files.map(f => f.path).join(', ')}</dd></div>
+        <div><dt>Patch SHA-256</dt><dd><code>{chosen?.patchHash}</code></dd></div>
+      </dl>
+      {!connected && <p className="problem">GitHub is not connected, so this can’t be published yet. You can still download the patch.</p>}
+      {error && <p className="problem" role="alert">{error}</p>}
+      <footer className="dialog-foot">
+        <button className="button" onClick={onClose}>Keep reviewing</button>
+        <button className="button primary" disabled={busy || !connected || !repository} onClick={onPublish}>Open pull request</button>
+      </footer>
+    </Dialog>
+  );
+}
+
+function Connections({ integrations, onAccess, onConfigured }: { integrations?: Integrations; onAccess: () => void; onConfigured: () => void }) {
+  if (!integrations) return <p className="empty">Loading connections…</p>;
+  const cloud = integrations.backend === 'sprites', codex = integrations.agent === 'codex', openai = integrations.agent === 'openai';
+  const rows: { name: string; use: string; ready: boolean; unused?: boolean; setup: ReactNode }[] = [
+    { name: 'Fly.io Sprites', use: cloud ? 'Runs each version of the app on its own cloud machine.' : 'Runs happen on this computer instead, without separate machines.', ready: integrations.sprites, unused: !cloud, setup: <>Set <code>SPRITE_TOKEN</code>, or sign in with <code>flyctl</code></> },
+    { name: 'AI model', use: codex ? 'Writes the fixes through your signed-in Codex account.' : openai ? 'Writes the fixes through the OpenAI API.' : 'Writes the fixes through the model connector.', ready: integrations.model, setup: codex ? <>Run <code>codex login</code></> : openai ? <>Set <code>OPENAI_API_KEY</code> and <code>PROOF_MODEL</code></> : <>Set <code>PROOF_MODEL_URL</code></> },
+    ...(integrations.owner && integrations.claude !== undefined ? [{ name: 'Claude', use: integrations.claude === 'api-key' ? 'Can write fixes in repository duels through your Anthropic API key. That usage is billed to the key.' : 'Can write fixes in repository duels through your signed-in Claude account.', ready: !!integrations.claude, setup: <>Run <code>claude auth login</code> or set <code>ANTHROPIC_API_KEY</code></> }] : []),
+    { name: 'GitHub', use: 'Opens a pull request after you approve a fix.', ready: integrations.github, setup: <>Set <code>PROOF_GITHUB_GATEWAY</code> and <code>PROOF_GITHUB_REPO</code></> },
+  ];
+  return (
+    <>
+      <h1>Connections</h1>
+      <p className="lede">These are set on the server. Fixduel only checks whether each one is configured, not whether it works.</p>
+      <ul className="connections">
+        {rows.map(r => (
+          <li key={r.name}>
+            <h2>{r.name}</h2>
+            <p>{r.use}</p>
+            <div>{r.unused ? <span className="tag">Not in use</span> : r.ready ? <span className="tag green">Configured</span> : <><span className="tag neutral">Not set up</span><p className="setup">{r.setup}</p></>}</div>
+          </li>
+        ))}
+      </ul>
+      <GitHubSetup owner={integrations.owner} onAccess={onAccess} onConfigured={onConfigured} />
+    </>
+  );
+}

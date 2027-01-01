@@ -1,0 +1,26 @@
+.map { margin-top: 14px; }
+.map button[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.map section { margin-top: 12px; }
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px 32px;
+  background: #fbf9f4;
+  border: 1px solid var(--rule);
+  padding: 20px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.panel p { margin-top: 4px; color: var(--slate); }
+.tree { max-height: 360px; overflow-y: auto; }
+.tree h4 { font: 600 13px var(--mono); margin: 14px 0 4px; }
+.tree li { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.tree span { font-size: 13px; font-weight: 600; color: var(--slate); }
+.tree span.editable { background: var(--orange-soft); color: var(--ink); padding: 0 6px; }
+.tree small { grid-column: 1 / -1; font-size: 13px; color: var(--slate); }
+.criteria { list-style: disc; padding-left: 20px; margin: 6px 0 16px; }
+.criteria li + li { margin-top: 6px; }
+.note { grid-column: 1 / -1; border-top: 1px dashed var(--rule); padding-top: 12px; }
+@media (max-width: 760px) {
+  .panel { grid-template-columns: minmax(0,1fr); padding: 14px; gap: 16px; }
+}

@@ -1,0 +1,145 @@
+.source { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; margin-top: 14px; overflow-wrap: anywhere; }
+.source > div { margin-top: 0; min-width: 0; }
+.source details[open], .source > div:has([aria-expanded=true]) { width: 100%; }
+.source summary { width: fit-content; cursor: pointer; font-size: 14px; font-weight: 600; }
+.source summary code { margin-left: 6px; color: var(--slate); font-weight: 400; }
+.source dd code { display: inline-block; max-width: 100%; margin-right: 12px; }
+.source + [role=tablist] { margin-top: 16px; }
+.progress {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 54%);
+  align-items: center;
+  gap: 16px;
+  margin: -8px 0 24px;
+  font-size: clamp(16px, 1.5vw, 19px);
+  text-wrap: pretty;
+}
+.progress h2 {
+  display: flex;
+  align-items: center;
+  gap: .34em;
+  margin-bottom: 8px;
+  font-size: clamp(26px, 3vw, 40px);
+  line-height: 1.13;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.progress h2 svg { width: .98em; height: .98em; color: var(--orange); }
+.progress .note { color: var(--slate); font-size: .94em; margin-top: 3px; }
+.result { flex: none; width: clamp(170px, 18vw, 228px); }
+.result .scene { aspect-ratio: 2.4; }
+.result .mechanic { width: 46%; }
+.result .mechanic[data-id=a] { left: 11%; }
+.result .mechanic[data-id=b] { right: 11%; }
+
+.scene {
+  position: relative;
+  width: 100%;
+  max-width: 552px;
+  aspect-ratio: 2.8;
+  margin-inline: auto;
+  isolation: isolate;
+  pointer-events: none;
+  user-select: none;
+}
+.mechanic {
+  width: 38%;
+  aspect-ratio: 1;
+  position: absolute;
+  bottom: -3%;
+  transition: left .4s ease, right .4s ease, width .4s ease;
+}
+.mechanic::before, .machine::before {
+  content: '';
+  position: absolute;
+  inset: 85% 5% -3%;
+  background: radial-gradient(ellipse, #42220752, transparent 70%);
+}
+.mechanic[data-id=a] { left: 14%; }
+.mechanic[data-id=b] { right: 14%; }
+
+/* The work sheet is three poses across, one row per mechanic.
+   The result sheet has one column per mechanic, one row per outcome. */
+.cell { position: absolute; inset: 0; overflow: hidden; }
+.cell img { position: absolute; width: 300%; height: auto; max-width: none; }
+[data-id=b] .cell img { top: -100%; }
+[data-pose=write] .cell img { left: -100%; }
+[data-pose=wait] .cell img { left: -200%; }
+:is([data-pose=present], [data-pose=broken]) .cell img { width: 200%; top: 0; }
+[data-pose=broken] .cell img { top: -100%; }
+[data-id=b]:is([data-pose=present], [data-pose=broken]) .cell img { left: -100%; }
+[data-pose=present] .cell, [data-pose=broken] .cell { animation: appear .28s ease-out; }
+@keyframes appear { from { opacity: 0; } }
+
+/* A soft reflection passes across the loupe, and a glint catches each tool. */
+[data-id=a][data-pose=inspect]::after, [data-pose=write]::after {
+  content: '';
+  position: absolute;
+  left: 68%;
+  top: 46%;
+  width: 19%;
+  height: 16%;
+  border-radius: 50%;
+  background: linear-gradient(115deg, transparent 40%, #fff9ddc9, transparent 60%) 100% 0 / 300% 100%;
+  animation: glint 3.6s ease-in-out infinite;
+}
+[data-pose=write]::after { left: 29%; top: 56%; width: 8%; height: 8%; animation-duration: 2s; }
+[data-id=b][data-pose=write]::after { left: 48%; top: 57%; animation-delay: .5s; }
+@keyframes glint {
+  0%, 58% { background-position: 100% 0; }
+  90%, 100% { background-position: 0 0; }
+}
+
+.scene[data-scan] .mechanic { width: 34%; bottom: 1%; }
+.scene[data-scan] [data-id=a] { left: -4%; }
+.scene[data-scan] [data-id=b] { right: -4%; }
+.machine {
+  position: absolute;
+  inset: auto 24% 0;
+  aspect-ratio: 1.47;
+  z-index: 1;
+  animation: appear .24s ease-out;
+}
+.machine::before { inset: 80% -8% -10%; }
+.base, .head { position: absolute; height: auto; }
+.base { width: 100%; bottom: -6%; clip-path: inset(43% 0 4%); }
+.head { width: 85%; left: 7.5%; top: 10%; clip-path: inset(2% 34% 63%); }
+.carriage {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-19%);
+  transition: transform .52s cubic-bezier(.3, .05, .18, 1);
+}
+[data-scan=b] .carriage { transform: translateX(19%); }
+@starting-style {
+  .scene[data-scan] .carriage { transform: translateX(0); }
+}
+.carriage::before, .carriage::after {
+  content: '';
+  position: absolute;
+  inset: 50% 39% 23%;
+  background: linear-gradient(#ff8c267a, #ff7b000a);
+  clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%);
+}
+.carriage::after {
+  top: 57%;
+  height: 1.1%;
+  clip-path: none;
+  background: #fff3cd;
+  box-shadow: 0 0 2px 1px #ff6800, 0 0 8px 2px #ff7418;
+  animation: scan 1.85s ease-in-out infinite alternate;
+}
+@keyframes scan { to { transform: translateY(1500%); } }
+
+@media (max-width: 960px) {
+  .result { width: 148px; }
+}
+@media (max-width: 760px) {
+  .progress { grid-template-columns: 1fr; gap: 12px; margin-bottom: 16px; }
+  .progress .scene { max-width: 370px; }
+  .progress h2 { margin-bottom: 5px; }
+  .result { width: 190px; align-self: center; }
+  .source { gap: 6px 12px; }
+  .source summary code { display: none; }
+}
