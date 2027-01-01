@@ -107,7 +107,20 @@ export function requireOwner(request: Request) {
 
 export function requireSameOrigin(request: Request) {
   const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(process.env.PROOF_ORIGIN || request.url).origin) throw new Error('Cross-origin actions are not allowed.');
+  if (!origin) return;
+  const configured = process.env.PROOF_ORIGIN;
+  const expected = new URL(configured || request.url);
+  if (origin === expected.origin) return;
+  // In development Next can use localhost internally even when the browser
+  // requested 127.0.0.1. Match that browser's loopback Host, including its port.
+  if (!configured && process.env.NODE_ENV === 'development' && isLoopback(expected.host)) {
+    const host = request.headers.get('host');
+    if (host && isLoopback(host)) {
+      const browser = new URL(expected.protocol + '//' + host);
+      if (browser.port === expected.port && origin === browser.origin) return;
+    }
+  }
+  throw new Error('Cross-origin actions are not allowed.');
 }
 
 // Fits the 5,000-character report limit in any script, including JSON escapes.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isOwner, requireOwner, body, clientKey, checkAuthRateLimit, recordAuthFailure, resetAuthRateLimit } from '../src/core/http';
+import { isOwner, requireOwner, requireSameOrigin, body, clientKey, checkAuthRateLimit, recordAuthFailure, resetAuthRateLimit } from '../src/core/http';
 
 test('DEMO-01 mutations require exact owner credentials and the configured origin', () => {
   const previous = process.env.PROOF_OWNER_TOKEN;
@@ -95,6 +95,53 @@ test('development owner access requires a loopback Host header, not only a loopb
     assert.equal(from({ host: '127.0.0.1:3100', 'x-forwarded-host': 'tunnel.example' }), false);
     assert.equal(from({ host: 'not a host' }), false);
   });
+});
+
+test('development mutations accept the browser loopback host when Next uses another internal loopback name', () => {
+  withEnv({ NODE_ENV: 'development', PROOF_ORIGIN: undefined }, () => {
+    for (const [url, host, origin] of [
+      ['http://localhost:3100/api/session', '127.0.0.1:3100', 'http://127.0.0.1:3100'],
+      ['http://127.0.0.1:3100/api/session', 'localhost:3100', 'http://localhost:3100'],
+      ['http://localhost:3100/api/session', '[::1]:3100', 'http://[::1]:3100'],
+    ]) {
+      assert.doesNotThrow(() => requireSameOrigin(new Request(url, { method: 'POST', headers: { host, origin } })), origin);
+    }
+  });
+});
+
+test('development loopback support rejects unrelated origins, ports, schemes and host headers', () => {
+  withEnv({ NODE_ENV: 'development', PROOF_ORIGIN: undefined }, () => {
+    for (const [url, host, origin] of [
+      ['http://localhost:3100/api/session', '127.0.0.1:3100', 'https://evil.example'],
+      ['http://localhost:3100/api/session', '127.0.0.1:3100', 'http://127.0.0.1:3101'],
+      ['http://localhost:3100/api/session', '127.0.0.1:3101', 'http://127.0.0.1:3101'],
+      ['http://localhost:3100/api/session', '127.0.0.1:3100', 'https://127.0.0.1:3100'],
+      ['http://localhost:3100/api/session', 'evil.example:3100', 'http://evil.example:3100'],
+      ['http://localhost:3100/api/session', 'localhost.evil.example:3100', 'http://localhost.evil.example:3100'],
+      ['http://localhost:3100/api/session', 'localhost:3100', 'http://127.0.0.1:3100'],
+      ['https://public.example/api/session', '127.0.0.1', 'https://127.0.0.1'],
+    ]) {
+      assert.throws(() => requireSameOrigin(new Request(url, { method: 'POST', headers: { host, origin } })), /origin/, origin);
+    }
+    assert.throws(() => requireSameOrigin(new Request('http://localhost:3100/api/session', {
+      method: 'POST', headers: { origin: 'http://127.0.0.1:3100' },
+    })), /origin/);
+  });
+});
+
+test('production and configured origins keep exact matching even for loopback browsers', () => {
+  for (const env of [
+    { NODE_ENV: 'production', PROOF_ORIGIN: undefined },
+    { NODE_ENV: 'development', PROOF_ORIGIN: 'http://localhost:3100' },
+  ]) {
+    withEnv(env, () => {
+      const request = (origin: string) => new Request('http://localhost:3100/api/session', {
+        method: 'POST', headers: { host: '127.0.0.1:3100', origin },
+      });
+      assert.throws(() => requireSameOrigin(request('http://127.0.0.1:3100')), /origin/);
+      assert.doesNotThrow(() => requireSameOrigin(request('http://localhost:3100')));
+    });
+  }
 });
 
 test('DEMO-06 oversized and malformed intake bodies are rejected', async () => {

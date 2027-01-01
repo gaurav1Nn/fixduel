@@ -94,6 +94,25 @@ test('a correct diff without a final newline still applies',async()=>{
   assert.equal(applied.patchHash,expected.patchHash);
  }finally{await f.cleanup();}
 });
+test('miscounted patches still require matching source context and permitted paths',async()=>{
+ const f=await fixtureRepository();try{
+  const p=await loadProfile(f.file),s=await snapshotRepository(p,join(f.root,'snapshot'));
+  const miscounted=twoFileDiff.replaceAll('@@ -1 +1 @@','@@ -1,99 +1,99 @@');
+  await assert.rejects(applyDiff(s,p,miscounted.replace('price * (qty + 1)','price * (qty + 3)')),/patch|apply/i);
+  p.protectedPaths.push('src/receipt.mjs');
+  await assert.rejects(applyDiff(s,p,miscounted),/protected/);
+  assert.equal(await readFile(join(s.root,'src/price.mjs'),'utf8'),'export const total = (price, qty) => price * (qty + 1);\n');
+ }finally{await f.cleanup();}
+});
+test('blank separators between file diffs do not become source context',async()=>{
+ const f=await fixtureRepository();try{
+  const p=await loadProfile(f.file),s=await snapshotRepository(p,join(f.root,'snapshot'));
+  const diff=twoFileDiff.replace('\ndiff --git a/src/receipt','\n\ndiff --git a/src/receipt')+'\n';
+  await applyDiff(s,p,diff);
+  assert.equal(await readFile(join(s.root,'src/price.mjs'),'utf8'),'export const total = (price, qty) => price * qty;\n');
+  assert.equal(await readFile(join(s.root,'src/receipt.mjs'),'utf8'),'export const label = amount => `USD ${amount}`;\n');
+ }finally{await f.cleanup();}
+});
 async function commitSource(f:Awaited<ReturnType<typeof fixtureRepository>>,path:string,content:string){
  await writeFile(join(f.repo,path),content);await command('git',['-C',f.repo,'-c','core.autocrlf=false','add','.']);
  await command('git',['-C',f.repo,'-c','user.name=Proof','-c','user.email=proof@example.invalid','commit','-qm','Source']);
